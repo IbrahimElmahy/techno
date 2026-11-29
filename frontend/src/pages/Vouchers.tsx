@@ -161,6 +161,7 @@ const Vouchers: React.FC = () => {
   const [treasuries, setTreasuries] = useState<any[]>([]);
   const [expenseAccounts, setExpenseAccounts] = useState<any[]>([]);
   const [expenseGroups, setExpenseGroups] = useState<any[]>([]);
+  const [accountNames, setAccountNames] = useState<Record<number, string>>({});
   const [cheques, setCheques] = useState<any[]>([]);
   const [voucherView, setVoucherView] = useState<VoucherRecord | null>(null);
   const [listLoaded, setListLoaded] = useState(false);
@@ -296,6 +297,7 @@ const Vouchers: React.FC = () => {
     api.get<any[]>('/api/v1/accounts')
       .then((r) => {
         const expense = r.data.filter((a) => a.nature === 'expense');
+        setAccountNames(Object.fromEntries(r.data.map((a) => [a.id, a.name])));
         setExpenseAccounts(expense.filter((a) => a.is_postable && a.active !== false));
         setExpenseGroups(expense.filter((a) => !a.is_postable && a.active !== false));
       })
@@ -377,6 +379,9 @@ const Vouchers: React.FC = () => {
     if (v.rep_user_id) {
       const u = reps.find((r) => r.id === v.rep_user_id);
       return u ? u.full_name || u.username : `#${v.rep_user_id}`;
+    }
+    if (v.kind === 'expense' && v.party_account_id && accountNames[v.party_account_id]) {
+      return accountNames[v.party_account_id];
     }
     return v.description || v.statement1 || '—';
   };

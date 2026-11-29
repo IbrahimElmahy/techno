@@ -1,6 +1,7 @@
 export interface VoucherRecord {
   id: number;
   document_number: string;
+  party_account_id?: number | null;
   kind: 'receipt' | 'payment' | 'rep_handover' | 'expense' | 'cash_transfer'
     | 'partner_withdraw' | 'partner_deposit';
   amount: string;
