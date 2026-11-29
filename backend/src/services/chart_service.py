@@ -170,6 +170,7 @@ def create_account(
         is_postable=is_postable,
         is_system=False,
         parent_id=parent_id,
+        branch_id=parent.branch_id if parent is not None else None,
     )
     if appears_in:
         if appears_in not in _APPEARS_IN:

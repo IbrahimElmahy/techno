@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from src.models.loyalty import (
@@ -137,8 +137,9 @@ def reconcile_return(db: Session, customer_id: int, sales_return_id: int) -> Non
 
 
 def _next_serial(db: Session) -> str:
-    n = db.scalar(select(func.count()).select_from(Coupon)) or 0
-    return f"CPN-{n + 1:08d}"
+    from src.services.numbering import next_document_number
+
+    return next_document_number(db, Coupon, "CPN", column=Coupon.serial, width=8)
 
 
 def convert(db: Session, *, customer_id: int, coupon_type_ids: list[int], actor_user_id: int) -> list[Coupon]:

@@ -871,8 +871,8 @@ def _relax_not_null(engine) -> None:
 def _backfill_branch(engine) -> None:
     import logging
 
-    from sqlalchemy import func, select, update
     from sqlalchemy import inspect as sa_inspect
+    from sqlalchemy import text
 
     inspector = sa_inspect(engine)
     tables = set(inspector.get_table_names())
@@ -881,21 +881,24 @@ def _backfill_branch(engine) -> None:
     if "branch_id" not in {c["name"] for c in inspector.get_columns("account")}:
         return
     from src.core.db import SessionLocal
-    from src.models.ledger import Account
-    from src.services import org_service
 
     db = SessionLocal()
     try:
-        pending = db.scalar(
-            select(func.count()).select_from(Account).where(Account.branch_id.is_(None))
-        ) or 0
-        if not pending:
+        homed = 0
+        while True:
+            n = db.execute(text(
+                "UPDATE account a SET branch_id = p.branch_id FROM account p "
+                "WHERE a.parent_id = p.id AND a.branch_id IS NULL "
+                "AND p.branch_id IS NOT NULL")).rowcount or 0
+            if not n:
+                break
+            homed += n
+        if not homed:
+            db.rollback()
             return
-        branch_id = org_service.default_branch(db).id
-        db.execute(update(Account).where(Account.branch_id.is_(None)).values(branch_id=branch_id))
         db.commit()
         logging.getLogger("uvicorn.error").info(
-            "multi-branch backfill: homed %s accounts to branch %s", pending, branch_id)
+            "multi-branch backfill: homed %s accounts to their parent's branch", homed)
     except Exception as exc:  # pragma: no cover
         db.rollback()
         logging.getLogger("uvicorn.error").info("branch backfill skipped: %s", exc)

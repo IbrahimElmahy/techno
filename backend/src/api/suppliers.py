@@ -14,9 +14,11 @@ from src.core.db import get_db
 from src.models.contact import PhoneOwner
 from src.models.ledger import Account, AccountType, Direction
 from src.models.supplier import Supplier, SupplierAccount
+from src.models.user import User
 from src.auth import branch_scope
 from src.services import (
     audit_service,
+    chart_service,
     contact_service,
     ledger_service,
     supplier_profile_service,
@@ -165,15 +167,17 @@ def list_suppliers(
 @router.post("", response_model=SupplierOut, status_code=status.HTTP_201_CREATED)
 def create_supplier(
     body: SupplierCreate,
-    _: CurrentUser = Depends(require_capability(CAP_SUPPLIER_WRITE)),
+    current: CurrentUser = Depends(require_capability(CAP_SUPPLIER_WRITE)),
     db: Session = Depends(get_db),
 ) -> SupplierOut:
     code = next_document_number(db, Supplier, "SUP", column=Supplier.code, width=5)
-    acc = Account(account_type=AccountType.supplier_payable, normal_side=Direction.credit)
+    branch_id = body.branch_id or branch_scope.user_branch(db.get(User, current.id))
+    acc = Account(account_type=AccountType.supplier_payable, normal_side=Direction.credit,
+                  branch_id=branch_id)
     db.add(acc)
     db.flush()
     supplier = Supplier(code=code, name=body.name, phone=body.phone,
-                        address=body.address, branch_id=body.branch_id,
+                        address=body.address, branch_id=branch_id,
                         governorate_id=body.governorate_id, markaz=body.markaz)
     _apply_card(supplier, body)
     db.add(supplier)
@@ -182,6 +186,8 @@ def create_supplier(
     db.add(sa)
     db.flush()
     acc.owner_ref = sa.id
+    chart_service.place_party_account(db, acc, kind="supplier", name=supplier.name,
+                                      code=supplier.code)
     contact_service.set_phones(db, PhoneOwner.supplier, supplier.id, body.phones)
     db.commit()
     return _sup_out(supplier, db)
