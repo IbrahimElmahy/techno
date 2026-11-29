@@ -133,7 +133,7 @@ const TAB_KIND: Record<string, string> = {
 };
 
 const newestFirst = (a: VoucherRecord, b: VoucherRecord) =>
-  (b.voucher_date || '').localeCompare(a.voucher_date || '') || b.id - a.id;
+  b.id - a.id;
 
 const Vouchers: React.FC = () => {
   const [tab, setTab] = useQueryTab('receipt');

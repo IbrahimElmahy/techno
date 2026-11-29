@@ -836,4 +836,4 @@ def list_vouchers(
         stmt = stmt.where(Voucher.voucher_date >= date_from)
     if date_to is not None:
         stmt = stmt.where(Voucher.voucher_date <= date_to)
-    return db.scalars(stmt.order_by(Voucher.voucher_date.desc(), Voucher.id.desc())).all()
+    return db.scalars(stmt.order_by(Voucher.id.desc())).all()
