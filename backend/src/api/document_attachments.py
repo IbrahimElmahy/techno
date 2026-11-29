@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from src.auth import branch_scope
 from src.auth.dependencies import CurrentUser, get_current_user
 from src.auth.rbac import (
     CAP_COUPON_RECEIVE,
@@ -107,7 +108,8 @@ def _resolve(doc_type: str, doc_id: int, current: CurrentUser, db: Session) -> s
             "code": "forbidden", "message": "ليس لديك صلاحية على هذا المستند."})
 
     model = getattr(importlib.import_module(module_name), class_name)
-    if db.get(model, doc_id) is None:
+    row = db.get(model, doc_id)
+    if row is None or not branch_scope.may_see(current, row):
         raise HTTPException(status.HTTP_404_NOT_FOUND, {
             "code": "not_found", "message": "المستند غير موجود."})
     return name

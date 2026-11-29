@@ -493,6 +493,7 @@ def create_payment(
 
 def _replace(db: Session, current: CurrentUser, voucher_id: int, kind: VoucherKind,
              fields: dict) -> VoucherOut:
+    branch_scope.guard(db, current, Voucher, voucher_id, "السند غير موجود.")
     if current.role == RoleName.sales_rep:
         own = db.get(Voucher, voucher_id)
         if own is not None and current.id not in (own.actor_user_id, own.rep_user_id):
@@ -806,6 +807,11 @@ def delete_voucher(
     current: CurrentUser = Depends(require_capability(CAP_VOUCHER_WRITE)),
     db: Session = Depends(get_db),
 ) -> None:
+    own = branch_scope.guard(db, current, Voucher, voucher_id, "السند غير موجود.")
+    if (current.role == RoleName.sales_rep and own is not None
+            and current.id not in (own.actor_user_id, own.rep_user_id)):
+        raise HTTPException(status.HTTP_403_FORBIDDEN,
+                            {"code": "forbidden", "message": "هذا السند ليس لك."})
     try:
         document_edit_service.delete_voucher(
             db, voucher_id=voucher_id, actor_user_id=current.id)
@@ -825,6 +831,7 @@ def reverse_voucher(
     if current.role == RoleName.sales_rep:
         raise HTTPException(status.HTTP_403_FORBIDDEN,
                             {"code": "forbidden", "message": "عكس السندات من المكتب فقط."})
+    branch_scope.guard(db, current, Voucher, voucher_id, "السند غير موجود.")
     try:
         v = voucher_service.reverse_voucher(db, voucher_id=voucher_id,
                                             actor_user_id=current.id)

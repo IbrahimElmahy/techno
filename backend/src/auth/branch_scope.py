@@ -59,6 +59,16 @@ def may_see(current: CurrentUser, row) -> bool:
     return row_branch is None or row_branch == branch_id
 
 
+def guard(db: Session, current: CurrentUser, model, row_id: int | None,
+          message: str = "المستند غير موجود."):
+    from fastapi import HTTPException
+
+    row = db.get(model, row_id) if row_id is not None else None
+    if row is not None and not may_see(current, row):
+        raise HTTPException(404, {"code": "not_found", "message": message})
+    return row
+
+
 def branch_of_warehouse(db: Session, warehouse_id: int | None) -> int | None:
     if not warehouse_id:
         return None

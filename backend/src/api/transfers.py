@@ -296,6 +296,7 @@ def cancel_transfer(
     current: CurrentUser = Depends(require_capability(CAP_TRANSFER_APPROVE)),
     db: Session = Depends(get_db),
 ) -> TransferOut:
+    branch_scope.guard(db, current, StockTransfer, transfer_id, "إذن التحويل غير موجود.")
     try:
         t = transfer_service.cancel(
             db, transfer_id=transfer_id, actor_user_id=current.id, reason=body.reason)
@@ -363,6 +364,7 @@ def delete_transfer(
     current: CurrentUser = Depends(require_capability(CAP_TRANSFER_APPROVE)),
     db: Session = Depends(get_db),
 ) -> None:
+    branch_scope.guard(db, current, StockTransfer, transfer_id, "إذن التحويل غير موجود.")
     try:
         transfer_service.delete(db, transfer_id=transfer_id, actor_user_id=current.id)
     except (TransferError, StockError) as exc:
@@ -378,6 +380,7 @@ def reject_transfer(
     current: CurrentUser = Depends(require_capability(CAP_TRANSFER_APPROVE)),
     db: Session = Depends(get_db),
 ) -> TransferOut:
+    branch_scope.guard(db, current, StockTransfer, transfer_id, "إذن التحويل غير موجود.")
     try:
         t = transfer_service.reject(
             db, transfer_id=transfer_id, actor_user_id=current.id, reason=body.reason)
@@ -417,6 +420,7 @@ def add_transfer_line(
     current: CurrentUser = Depends(require_capability(CAP_TRANSFER_INITIATE)),
     db: Session = Depends(get_db),
 ) -> TransferOut:
+    branch_scope.guard(db, current, StockTransfer, transfer_id, "إذن التحويل غير موجود.")
     try:
         transfer_service.add_line(
             db, transfer_id=transfer_id, item_id=body.item_id, quantity=body.quantity,
@@ -435,6 +439,9 @@ def set_transfer_line_quantity(
     current: CurrentUser = Depends(require_capability(CAP_TRANSFER_APPROVE)),
     db: Session = Depends(get_db),
 ) -> TransferOut:
+    line = db.get(StockTransferLine, line_id)
+    branch_scope.guard(db, current, StockTransfer, line.transfer_id if line else None,
+                       "إذن التحويل غير موجود.")
     try:
         line = transfer_service.set_line_quantity(
             db, line_id=line_id, quantity=body.quantity, actor_user_id=current.id)
@@ -454,6 +461,7 @@ def remove_transfer_line(
 ) -> TransferOut:
     line = db.get(StockTransferLine, line_id)
     transfer_id = line.transfer_id if line else None
+    branch_scope.guard(db, current, StockTransfer, transfer_id, "إذن التحويل غير موجود.")
     try:
         transfer_service.remove_line(db, line_id=line_id, actor_user_id=current.id)
     except TransferError as exc:

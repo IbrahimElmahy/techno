@@ -1748,6 +1748,7 @@ def delete_sales_return(
     current: CurrentUser = Depends(require_capability(CAP_RETURN_WRITE)),
     db: Session = Depends(get_db),
 ) -> None:
+    branch_scope.guard(db, current, SalesReturn, return_id, "المرتجع غير موجود.")
     try:
         document_edit_service.delete_sales_return(
             db, return_id=return_id, actor_user_id=current.id)

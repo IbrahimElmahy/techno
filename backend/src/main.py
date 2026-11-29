@@ -83,10 +83,15 @@ from src.api import (
 
 
 def create_app() -> FastAPI:
+    from src.core.config import settings as _cfg
+
     app = FastAPI(
         title="UBMS Foundation API",
         version="0.1.0",
         description="Foundation (shared base) — the versioned shared contract per Principle II.",
+        docs_url="/docs" if _cfg.expose_docs else None,
+        redoc_url="/redoc" if _cfg.expose_docs else None,
+        openapi_url="/openapi.json" if _cfg.expose_docs else None,
     )
 
     from src.core.config import settings as _settings

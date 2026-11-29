@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     access_token_ttl: int = 30 * 24 * 3600
     mobile_token_ttl: int = 30 * 24 * 3600
     frontend_origins: str = ""
+    expose_docs: bool = False
 
     @field_validator("database_url")
     @classmethod

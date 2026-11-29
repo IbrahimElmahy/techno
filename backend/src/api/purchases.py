@@ -660,6 +660,7 @@ def delete_purchase(
     current: CurrentUser = Depends(require_capability(CAP_PURCHASE_WRITE)),
     db: Session = Depends(get_db),
 ) -> None:
+    branch_scope.guard(db, current, PurchaseInvoice, purchase_id, "الفاتورة غير موجودة.")
     try:
         document_edit_service.delete_purchase(
             db, purchase_id=purchase_id, actor_user_id=current.id)
@@ -710,6 +711,7 @@ def return_purchase(
     current: CurrentUser = Depends(require_capability(CAP_RETURN_WRITE)),
     db: Session = Depends(get_db),
 ) -> DocOut:
+    branch_scope.guard(db, current, PurchaseInvoice, purchase_id, "الفاتورة غير موجودة.")
     try:
         ret = purchase_service.return_purchase(
             db, purchase_invoice_id=purchase_id,
@@ -843,6 +845,7 @@ def delete_purchase_return(
     current: CurrentUser = Depends(require_capability(CAP_RETURN_WRITE)),
     db: Session = Depends(get_db),
 ) -> None:
+    branch_scope.guard(db, current, PurchaseReturn, return_id, "المرتجع غير موجود.")
     try:
         document_edit_service.delete_purchase_return(
             db, return_id=return_id, actor_user_id=current.id)
