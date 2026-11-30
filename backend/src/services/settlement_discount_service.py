@@ -53,7 +53,8 @@ def discount_accounts(db: Session, kind: str, branch_id: int | None) -> list[Acc
     return sorted(found, key=lambda a: ("خصم" not in (a.name or ""), a.name or ""))
 
 
-def _party(db: Session, kind: str, customer_id: int | None, supplier_id: int | None):
+def _party(db: Session, kind: str, customer_id: int | None, supplier_id: int | None,
+           family: str | None = None):
     from src.services import voucher_service
 
     try:
@@ -64,6 +65,8 @@ def _party(db: Session, kind: str, customer_id: int | None, supplier_id: int | N
             accounts = voucher_service._customer_accounts(db, customer_id)
             if customer is None or not accounts:
                 raise DiscountError("العميل ليس له حساب ذمم.")
+            if family:
+                accounts = [a for a in accounts if a.family == family] or accounts
             return customer, accounts
         if not supplier_id:
             raise DiscountError("اختر المورد.")
@@ -88,8 +91,9 @@ def default_account(db: Session, kind: str, branch_id: int | None,
 
 
 def party_branch(db: Session, kind: str, customer_id: int | None,
-                 supplier_id: int | None) -> tuple[object, list, int | None]:
-    party, links = _party(db, kind, customer_id, supplier_id)
+                 supplier_id: int | None,
+                 family: str | None = None) -> tuple[object, list, int | None]:
+    party, links = _party(db, kind, customer_id, supplier_id, family)
     accounts = [db.get(Account, ln.account_id) for ln in links]
     branch_id = next((a.branch_id for a in accounts if a is not None and a.branch_id),
                      getattr(party, "branch_id", None))
@@ -97,13 +101,13 @@ def party_branch(db: Session, kind: str, customer_id: int | None,
 
 
 def _prepare(db: Session, *, kind: str, customer_id: int | None, supplier_id: int | None,
-             amount, discount_account_id: int | None) -> dict:
+             amount, discount_account_id: int | None, family: str | None = None) -> dict:
     if kind not in KINDS:
         raise DiscountError("نوع الخصم غير معروف.")
     value = to_money(amount or 0)
     if value <= ZERO:
         raise DiscountError("قيمة الخصم يجب أن تكون أكبر من صفر.")
-    party, links, branch_id = party_branch(db, kind, customer_id, supplier_id)
+    party, links, branch_id = party_branch(db, kind, customer_id, supplier_id, family)
     if discount_account_id:
         if discount_account_id not in {a.id for a in discount_accounts(db, kind, branch_id)}:
             raise DiscountError(f"الحساب المختار ليس من حسابات «{KINDS[kind]}» في فرع الطرف.")
@@ -165,20 +169,23 @@ def snapshot(doc: SettlementDiscount) -> dict:
     return {"document_number": doc.document_number, "kind": doc.kind,
             "discount_date": str(doc.discount_date), "customer_id": doc.customer_id,
             "supplier_id": doc.supplier_id, "discount_account_id": doc.discount_account_id,
-            "amount": str(doc.amount), "notes": doc.notes}
+            "amount": str(doc.amount), "notes": doc.notes,
+            "bonus_family": doc.bonus_family}
 
 
 def create(db: Session, *, kind: str, customer_id: int | None, supplier_id: int | None,
            amount, discount_account_id: int | None, discount_date: date | None,
            external_document_number: str | None, notes: str | None,
-           actor_user_id: int) -> SettlementDiscount:
+           actor_user_id: int, bonus_family: str | None = None) -> SettlementDiscount:
     plan = _prepare(db, kind=kind, customer_id=customer_id, supplier_id=supplier_id,
-                    amount=amount, discount_account_id=discount_account_id)
+                    amount=amount, discount_account_id=discount_account_id,
+                    family=bonus_family)
     day = discount_date or date.today()
     doc = SettlementDiscount(
         document_number=next_document_number(db, SettlementDiscount, PREFIX[kind]),
         kind=kind, discount_date=day, discount_account_id=plan["discount"].id,
-        amount=plan["value"], actor_user_id=actor_user_id)
+        amount=plan["value"], actor_user_id=actor_user_id,
+        bonus_family=bonus_family if kind == "allowed" else None)
     _apply(doc, plan, discount_date=day, external_document_number=external_document_number,
            notes=notes)
     db.add(doc)
@@ -211,7 +218,8 @@ def update(db: Session, doc: SettlementDiscount, *, customer_id: int | None,
            notes: str | None, actor_user_id: int) -> SettlementDiscount:
     before = snapshot(doc)
     plan = _prepare(db, kind=doc.kind, customer_id=customer_id, supplier_id=supplier_id,
-                    amount=amount, discount_account_id=discount_account_id)
+                    amount=amount, discount_account_id=discount_account_id,
+                    family=doc.bonus_family)
     _drop(db, doc)
     _apply(doc, plan, discount_date=discount_date or doc.discount_date,
            external_document_number=external_document_number, notes=notes)

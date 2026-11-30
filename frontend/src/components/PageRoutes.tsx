@@ -67,6 +67,7 @@ const CouponCard = lazy(() => import('../pages/CouponCard'));
 const PointsLedger = lazy(() => import('../pages/PointsLedger'));
 const Invoices = lazy(() => import('../pages/Invoices'));
 const BonusReport = lazy(() => import('../pages/BonusReport'));
+const CustomerBonus = lazy(() => import('../pages/CustomerBonus'));
 const Returns = lazy(() => import('../pages/Returns'));
 const Loyalty = lazy(() => import('../pages/Loyalty'));
 const Treasury = lazy(() => import('../pages/Treasury'));
@@ -153,6 +154,7 @@ export default function PageRoutes({ location }: { location?: string }) {
       <Route path="/manufacturing" element={<Manufacturing />} />
       <Route path="/invoices" element={<Invoices />} />
       <Route path="/bonus-report" element={<BonusReport />} />
+      <Route path="/customer-bonus" element={<CustomerBonus />} />
       <Route path="/returns" element={<Returns />} />
       <Route path="/transfers" element={<Transfers />} />
       <Route path="/stock-balance" element={<StockBalance />} />

@@ -56,6 +56,7 @@ from src.api import (
     reconciliation,
     rep_reports,
     rep_efficiency,
+    customer_bonus,
     reports,
     reps,
     reservations,
@@ -204,6 +205,7 @@ def create_app() -> FastAPI:
     app.include_router(serials.router, prefix=prefix)
     app.include_router(rep_reports.router, prefix=prefix)
     app.include_router(rep_efficiency.router, prefix=prefix)
+    app.include_router(customer_bonus.router, prefix=prefix)
     app.include_router(reservations.router, prefix=prefix)
     app.include_router(stock_counts.router, prefix=prefix)
     app.include_router(price_display.router, prefix=prefix)
@@ -359,6 +361,7 @@ _ADDED_INDEXES: list[tuple[str, str, str]] = [
 
 
 _ADDED_COLUMNS: list[tuple[str, str, str]] = [
+    ("settlement_discount", "bonus_family", "VARCHAR(16)"),
     ("production_order", "paper_number", "VARCHAR(40)"),
     ("item", "purchase_discount_pct", "NUMERIC(5,2)"),
     ("payroll_line", "commission", "DECIMAL(18,2)"),

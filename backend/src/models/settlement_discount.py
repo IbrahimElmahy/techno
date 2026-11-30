@@ -26,6 +26,7 @@ class SettlementDiscount(Base):
     amount: Mapped[object] = mapped_column(MONEY, nullable=False)
     external_document_number: Mapped[str | None] = mapped_column(String(40), nullable=True)
     notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    bonus_family: Mapped[str | None] = mapped_column(String(16), nullable=True, index=True)
     ledger_entry_id: Mapped[int | None] = mapped_column(ForeignKey("ledger_entry.id"),
                                                         nullable=True)
     actor_user_id: Mapped[int] = mapped_column(ForeignKey("user.id"), nullable=False)

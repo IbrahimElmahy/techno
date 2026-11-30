@@ -89,6 +89,7 @@ export const NAVIGATION: (NavGroup | NavScreen)[] = [
       { key: '/coupon-custody', label: 'تحميل كوبونات', roles: [...SALES, 'after_sales_staff'] },
       ...analysisGroups('sales', SALES_PRESETS),
       { key: '/bonus-report', label: 'تقرير البونص', roles: R(SALES) },
+      { key: '/customer-bonus', label: 'بوانص العملاء', roles: R(SALES) },
       { key: '/customer-debts', label: 'مديونيات العملاء', roles: R(SALES) },
       { key: '/orders?kind=sale', label: 'عرض أسعار', roles: R(SALES), a5: '/saleorders/create' },
       {
