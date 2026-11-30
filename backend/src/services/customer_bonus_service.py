@@ -8,6 +8,7 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.orm import Session
 
 from src.core.money import to_money
+from src.lib import item_points
 from src.models.customer import Customer
 from src.models.customer_bonus import CustomerBonusPlan
 from src.services import settlement_discount_service as discounts
@@ -63,9 +64,9 @@ def _sums(db: Session, ids: list[int] | None) -> dict[tuple[int, str], dict[str,
 
     returns = _bind(f"""
         select p.customer_id, {_FAM_SR}, sum(sr.value)
-        from customer_bonus_plan p
-        join sales_return sr on sr.customer_id = p.customer_id
+        from sales_return sr
         left join sales_invoice si on si.id = sr.sales_invoice_id
+        join customer_bonus_plan p on p.customer_id = coalesce(sr.customer_id, si.customer_id)
         where sr.reversed_at is null and {_FAM_SR} in (:poly, :white)
           and {_DAY_SR} >= p.start_date{_ids_filter('p', ids)}
         group by p.customer_id, {_FAM_SR}""", ids)
@@ -80,6 +81,55 @@ def _sums(db: Session, ids: list[int] | None) -> dict[tuple[int, str], dict[str,
         group by sd.customer_id, sd.bonus_family""", ids)
     for cid, fam, amt in db.execute(paid, _params(ids)):
         add(cid, fam, "paid", amt)
+    for cid, _, _, _, _, fam, amt in _unsplit(db, ids):
+        add(cid, fam, "sales", amt)
+    return out
+
+
+_LINE_FAMILY = {item_points.PPR: POLY, item_points.PPR_INS: POLY, item_points.DRAIN: WHITE}
+
+
+def _unsplit(db: Session, ids: list[int] | None) -> list[tuple]:
+    out: list[tuple] = []
+    flt = " and p.customer_id in :ids" if ids is not None else ""
+    queries = (
+        ("sale", 1, f"""
+            select p.customer_id, si.id, si.document_number, {_DAY_SI}, si.net,
+                   i.category, l.line_total
+            from sales_invoice si
+            join customer_bonus_plan p on p.customer_id = si.customer_id
+            join sales_invoice_line l on l.invoice_id = si.id
+            join item i on i.id = l.item_id
+            where si.family is null and coalesce(si.is_bonus, false) = false
+              and {_DAY_SI} >= p.start_date{flt}"""),
+        ("return", -1, f"""
+            select p.customer_id, sr.id, sr.document_number, {_DAY_SR}, sr.value,
+                   i.category, l.line_total
+            from sales_return sr
+            left join sales_invoice si on si.id = sr.sales_invoice_id
+            join customer_bonus_plan p on p.customer_id = coalesce(sr.customer_id, si.customer_id)
+            join sales_return_line l on l.return_id = sr.id
+            join item i on i.id = l.item_id
+            where sr.reversed_at is null and {_FAM_SR} is null
+              and {_DAY_SR} >= p.start_date{flt}"""),
+    )
+    for kind, sign, sql in queries:
+        docs: dict[int, dict] = {}
+        for cid, doc_id, number, day, net, category, line_total in db.execute(
+                _bind(sql, ids), _params(ids)):
+            d = docs.setdefault(doc_id, {"cid": cid, "number": number, "day": day,
+                                         "net": to_money(net or 0), "all": ZERO, "fam": {}})
+            amount = to_money(line_total or 0)
+            d["all"] += amount
+            fam = _LINE_FAMILY.get(item_points.family_of(category))
+            if fam:
+                d["fam"][fam] = d["fam"].get(fam, ZERO) + amount
+        for doc_id, d in docs.items():
+            for fam, amount in d["fam"].items():
+                share = to_money(amount * d["net"] / d["all"]) if d["all"] else ZERO
+                if share:
+                    out.append((d["cid"], kind, doc_id, d["number"], d["day"], fam,
+                                sign * share))
     return out
 
 
@@ -170,7 +220,7 @@ def _lines(db: Session, plan: CustomerBonusPlan) -> list[dict]:
     for doc_id, number, day, fam, amt in db.execute(text(f"""
             select sr.id, sr.document_number, {_DAY_SR}, {_FAM_SR}, sr.value
             from sales_return sr left join sales_invoice si on si.id = sr.sales_invoice_id
-            where sr.customer_id = :cid and sr.reversed_at is null
+            where coalesce(sr.customer_id, si.customer_id) = :cid and sr.reversed_at is null
               and {_FAM_SR} in (:poly, :white) and {_DAY_SR} >= :start"""), params):
         amount = -to_money(amt or 0)
         out.append({"date": str(day), "kind": "return", "doc_id": doc_id, "number": number,
@@ -185,6 +235,13 @@ def _lines(db: Session, plan: CustomerBonusPlan) -> list[dict]:
         out.append({"date": str(day), "kind": "payout", "doc_id": doc_id, "number": number,
                     "family": fam, "sales": "0.00", "bonus": "0.00",
                     "paid": str(to_money(amt or 0)), "notes": notes or acc})
+    for _, kind, doc_id, number, day, fam, amount in _unsplit(db, [plan.customer_id]):
+        if day < plan.start_date:
+            continue
+        out.append({"date": str(day), "kind": kind, "doc_id": doc_id, "number": number,
+                    "family": fam, "sales": str(amount),
+                    "bonus": str(_bonus(amount, _pct(plan, fam))), "paid": "0.00",
+                    "notes": None})
     order = {"opening": 0, "sale": 1, "return": 2, "payout": 3}
     out.sort(key=lambda r: (r["date"], order[r["kind"]], r["number"] or ""))
     running = ZERO

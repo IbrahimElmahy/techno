@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import Date, cast, func, select
 from sqlalchemy.orm import Session
 
 from src.auth.dependencies import CurrentUser, require_capability
@@ -97,8 +97,12 @@ class StatsOut(BaseModel):
     suppliers: int = 0
 
 
-def _doc_block(db: Session, model, date_col, amount_col, date_from, date_to) -> MoneyBlock:
+def _doc_block(db: Session, model, date_col, amount_col, date_from, date_to,
+               where=None) -> MoneyBlock:
+    date_col = func.coalesce(date_col, cast(model.created_at, Date))
     stmt = select(func.count(), func.coalesce(func.sum(amount_col), 0))
+    if where is not None:
+        stmt = stmt.where(where)
     if date_from:
         stmt = stmt.where(date_col >= date_from)
     if date_to:
@@ -142,7 +146,8 @@ def overview(
         invoices=_doc_block(db, SalesInvoice, SalesInvoice.invoice_date,
                             SalesInvoice.net, date_from, date_to),
         returns=_doc_block(db, SalesReturn, SalesReturn.return_date,
-                           SalesReturn.value, date_from, date_to),
+                           SalesReturn.value, date_from, date_to,
+                           where=SalesReturn.reversed_at.is_(None)),
     )
     out.sales.net = to_money(out.sales.invoices.total - out.sales.returns.total)
 
@@ -150,7 +155,8 @@ def overview(
         invoices=_doc_block(db, PurchaseInvoice, PurchaseInvoice.purchase_date,
                             PurchaseInvoice.total, date_from, date_to),
         returns=_doc_block(db, PurchaseReturn, PurchaseReturn.return_date,
-                           PurchaseReturn.value, date_from, date_to),
+                           PurchaseReturn.value, date_from, date_to,
+                           where=PurchaseReturn.reversed_at.is_(None)),
     )
     out.purchases.net = to_money(out.purchases.invoices.total - out.purchases.returns.total)
 

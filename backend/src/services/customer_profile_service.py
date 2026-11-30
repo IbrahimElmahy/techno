@@ -207,23 +207,25 @@ def profile(db: Session, customer_id: int, *, limit: int = 200) -> Profile:
     last_invoice_date = invoice_rows[0].doc_date if invoice_rows else None
 
     customer_invoice_ids = select(SalesInvoice.id).where(SalesInvoice.customer_id == customer_id)
+    mine = or_(SalesReturn.customer_id == customer_id,
+               SalesReturn.sales_invoice_id.in_(customer_invoice_ids))
     returns = db.scalars(
         select(SalesReturn)
-        .where(SalesReturn.sales_invoice_id.in_(customer_invoice_ids))
+        .where(mine)
         .order_by(SalesReturn.id.desc())
         .limit(limit)
     ).all()
     return_rows = [
         DocRow(id=r.id, document_number=r.document_number,
                doc_date=r.return_date or _as_date(r.created_at),
-               amount=to_money(r.value),
+               amount=to_money(r.value) + to_money(r.tax_amount or 0),
                detail=f"نقدي {to_money(r.cash_refund)} / خصم آجل {to_money(r.credit_reduction)}")
         for r in returns
     ]
     total_returns = to_money(
         db.scalar(
-            select(func.coalesce(func.sum(SalesReturn.value), 0))
-            .where(SalesReturn.sales_invoice_id.in_(customer_invoice_ids))
+            select(func.coalesce(func.sum(SalesReturn.value + SalesReturn.tax_amount), 0))
+            .where(mine, SalesReturn.reversed_at.is_(None))
         )
         or 0
     )

@@ -74,11 +74,12 @@ def report(db: Session, *, year: int, month: int, branch_id: int | None,
         .group_by(SalesInvoice.rep_id), SalesInvoice))
 
     ret_date = func.coalesce(SalesReturn.return_date, cast(SalesReturn.created_at, Date))
+    ret_rep = func.coalesce(SalesReturn.rep_id, Customer.rep_id)
     returns = _by_rep(db, _doc_branch(
-        select(SalesReturn.rep_id, func.sum(SalesReturn.value))
-        .where(SalesReturn.customer_id.is_not(None), SalesReturn.reversed_at.is_(None),
-               ret_date.between(d1, d2))
-        .group_by(SalesReturn.rep_id), SalesReturn))
+        select(ret_rep, func.sum(SalesReturn.value))
+        .join(Customer, Customer.id == SalesReturn.customer_id)
+        .where(SalesReturn.reversed_at.is_(None), ret_date.between(d1, d2))
+        .group_by(ret_rep), SalesReturn))
 
     on_invoice = _by_rep(db, _doc_branch(
         select(SalesInvoice.rep_id, func.sum(SalesInvoice.cash_amount))
@@ -87,7 +88,8 @@ def report(db: Session, *, year: int, month: int, branch_id: int | None,
     voucher_rep = func.coalesce(
         Voucher.rep_user_id, case((Voucher.client_uuid.is_not(None), Voucher.actor_user_id)))
     by_voucher = _by_rep(db, _doc_branch(
-        select(voucher_rep, func.sum(Voucher.amount))
+        select(voucher_rep, func.sum(case((Voucher.reverses_id.is_not(None), -Voucher.amount),
+                                          else_=Voucher.amount)))
         .where(Voucher.kind == VoucherKind.receipt, Voucher.customer_id.is_not(None),
                Voucher.voucher_date.between(d1, d2))
         .group_by(voucher_rep), Voucher))

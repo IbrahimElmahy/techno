@@ -4,7 +4,7 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import Date, cast, func, select
 from sqlalchemy.orm import Session
 
 from src.auth.dependencies import CurrentUser, get_current_user
@@ -55,6 +55,11 @@ class OverviewOut(BaseModel):
     rows: list[BranchRow]
 
 
+_INV_DAY = func.coalesce(SalesInvoice.invoice_date, cast(SalesInvoice.created_at, Date))
+_RET_DAY = func.coalesce(SalesReturn.return_date, cast(SalesReturn.created_at, Date))
+_PUR_DAY = func.coalesce(PurchaseInvoice.purchase_date, cast(PurchaseInvoice.created_at, Date))
+
+
 def _sum_by_branch(db: Session, model, column, *, where=None, date_col=None,
                    date_from=None, date_to=None) -> dict:
     stmt = select(model.branch_id, func.count(), func.coalesce(func.sum(column), 0))
@@ -84,20 +89,20 @@ def branch_overview(
     branches = {b.id: b.name for b in db.scalars(select(Branch).order_by(Branch.id)).all()}
 
     sales = _sum_by_branch(db, SalesInvoice, SalesInvoice.net,
-                           date_col=SalesInvoice.created_at,
+                           date_col=_INV_DAY,
                            date_from=date_from, date_to=date_to)
     cash = _sum_by_branch(db, SalesInvoice, SalesInvoice.cash_amount,
-                          date_col=SalesInvoice.created_at,
+                          date_col=_INV_DAY,
                           date_from=date_from, date_to=date_to)
     credit = _sum_by_branch(db, SalesInvoice, SalesInvoice.credit_amount,
-                            date_col=SalesInvoice.created_at,
+                            date_col=_INV_DAY,
                             date_from=date_from, date_to=date_to)
     rets = _sum_by_branch(db, SalesReturn, SalesReturn.value,
                           where=SalesReturn.reversed_at.is_(None),
-                          date_col=SalesReturn.created_at,
+                          date_col=_RET_DAY,
                           date_from=date_from, date_to=date_to)
     purch = _sum_by_branch(db, PurchaseInvoice, PurchaseInvoice.net,
-                           date_col=PurchaseInvoice.created_at,
+                           date_col=_PUR_DAY,
                            date_from=date_from, date_to=date_to)
     prets = _count_by_branch(db, PurchaseReturn, PurchaseReturn.reversed_at.is_(None))
     transfers = _count_by_branch(db, StockTransfer)

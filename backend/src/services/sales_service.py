@@ -380,6 +380,8 @@ def create_sale(
         cust_acc = customer_service.require_account(db, customer_id, family=family)
     except (MergeError, customer_service.CustomerError) as exc:
         raise SalesError(str(exc)) from exc
+    if family is None and cust_acc is not None:
+        family = getattr(cust_acc, "family", None)
     cash_acc = account_resolver.explicit_treasury(db, cash_account_id) or account_resolver.resolve_cash_account(
         db, role=actor_role, user_id=actor_user_id, family=family,
         branch_id=branch_for(db, actor_user_id=actor_user_id,
@@ -747,11 +749,13 @@ def return_sale(
             skip -= used
             take = min(room - used, left)
             if take > ZERO:
-                parts.append((r, take))
-                value += discounts.apply(take * to_money(r.unit_price), Decimal(r.discount_pct or 0))
+                part = discounts.apply(take * to_money(r.unit_price), Decimal(r.discount_pct or 0))
+                parts.append((r, take, part))
+                value += part
                 left -= take
             if left <= ZERO:
                 break
+    gross = to_money(value)
     value = discounts.apply(value, doc_pct)
 
     invoice_tax = to_money(getattr(inv, "tax_amount", ZERO) or ZERO)
@@ -765,6 +769,10 @@ def return_sale(
     ret = SalesReturn(
         sales_invoice_id=sales_invoice_id, value=value, cash_refund=cash_refund,
         family=getattr(inv, "family", None),
+        customer_id=inv.customer_id, rep_id=inv.rep_id, gross=gross, combined_pct=doc_pct,
+        origin_location_kind=inv.origin_location_kind, origin_location_id=inv.origin_location_id,
+        revenue_account_id=getattr(inv, "revenue_account_id", None),
+        return_date=date.today(),
         credit_reduction=credit_reduction, ledger_entry_id=None, actor_user_id=actor_user_id,
         branch_id=(bid := getattr(inv, "branch_id", None) or branch_for(db, actor_user_id=actor_user_id)),
         document_number=_doc_number(db, SalesReturn, "SRET", bid),
@@ -773,7 +781,7 @@ def return_sale(
     db.add(ret)
     db.flush()
     used_serials: dict[int, int] = {}
-    for sold_line, qty in parts:
+    for sold_line, qty, part in parts:
         item_id = sold_line.item_id
         base_qty = to_qty(qty * to_factor(sold_line.unit_factor))
         back_kind = sold_line.location_kind or inv.origin_location_kind
@@ -786,6 +794,10 @@ def return_sale(
             source_doc_type=StockDoc.SALE_RETURN, source_doc_id=ret.id,
         )
         ret.lines.append(SalesReturnLine(item_id=item_id, quantity=qty,
+                                         unit_price=sold_line.unit_price,
+                                         discount_pct=sold_line.discount_pct or 0,
+                                         line_total=to_money(part), unit=sold_line.unit,
+                                         unit_factor=sold_line.unit_factor,
                                          location_kind=back_kind, location_id=back_loc,
                                          unit_cost=sold_line.unit_cost))
         item = db.get(Item, item_id)
@@ -896,10 +908,14 @@ def create_standalone_return(
     customer = db.get(Customer, customer_id)
     if customer is None:
         raise SalesError("العميل غير موجود.")
+    if rep_id is None:
+        rep_id = actor_user_id if actor_role == RoleName.sales_rep else customer.rep_id
     try:
         cust_acc = customer_service.require_account(db, customer_id, family=family)
     except (MergeError, customer_service.CustomerError) as exc:
         raise SalesError(str(exc)) from exc
+    if family is None and cust_acc is not None:
+        family = getattr(cust_acc, "family", None)
 
     if (origin_location_kind == LocationKind.warehouse
             and getattr(customer, "default_return_warehouse_id", None) is None):
