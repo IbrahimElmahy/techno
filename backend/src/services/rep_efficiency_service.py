@@ -13,7 +13,7 @@ from src.models.customer import Customer, CustomerAccount
 from src.models.ledger import Account, Direction, LedgerEntry, LedgerLine
 from src.models.rep_efficiency import CustomerMonthlyCredit, EfficiencySetting, RepCreditAllowance
 from src.models.sales import SalesInvoice, SalesReturn
-from src.models.voucher import Voucher, VoucherKind
+from src.models.voucher import Voucher, VoucherKind, signed_amount
 from src.models.user import Role, User
 from src.services.ledger_service import is_posted_sql
 
@@ -88,8 +88,7 @@ def report(db: Session, *, year: int, month: int, branch_id: int | None,
     voucher_rep = func.coalesce(
         Voucher.rep_user_id, case((Voucher.client_uuid.is_not(None), Voucher.actor_user_id)))
     by_voucher = _by_rep(db, _doc_branch(
-        select(voucher_rep, func.sum(case((Voucher.reverses_id.is_not(None), -Voucher.amount),
-                                          else_=Voucher.amount)))
+        select(voucher_rep, func.sum(signed_amount()))
         .where(Voucher.kind == VoucherKind.receipt, Voucher.customer_id.is_not(None),
                Voucher.voucher_date.between(d1, d2))
         .group_by(voucher_rep), Voucher))

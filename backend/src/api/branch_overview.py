@@ -17,7 +17,7 @@ from src.models.role import Role, RoleName
 from src.models.sales import SalesInvoice, SalesReturn
 from src.models.transfer import StockTransfer
 from src.models.user import User
-from src.models.voucher import Voucher, VoucherKind
+from src.models.voucher import Voucher, VoucherKind, signed_amount
 
 router = APIRouter(tags=["branch-overview"])
 
@@ -106,11 +106,11 @@ def branch_overview(
                            date_from=date_from, date_to=date_to)
     prets = _count_by_branch(db, PurchaseReturn, PurchaseReturn.reversed_at.is_(None))
     transfers = _count_by_branch(db, StockTransfer)
-    receipts = _sum_by_branch(db, Voucher, Voucher.amount,
+    receipts = _sum_by_branch(db, Voucher, signed_amount(),
                               where=Voucher.kind == VoucherKind.receipt,
                               date_col=Voucher.voucher_date,
                               date_from=date_from, date_to=date_to)
-    payments = _sum_by_branch(db, Voucher, Voucher.amount,
+    payments = _sum_by_branch(db, Voucher, signed_amount(),
                               where=Voucher.kind == VoucherKind.payment,
                               date_col=Voucher.voucher_date,
                               date_from=date_from, date_to=date_to)

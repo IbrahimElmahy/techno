@@ -20,7 +20,7 @@ from src.models.purchasing import PurchaseInvoice, PurchaseReturn
 from src.models.sales import SalesInvoice, SalesReturn
 from src.models.supplier import Supplier, SupplierAccount
 from src.models.treasury import Treasury
-from src.models.voucher import Voucher, VoucherKind
+from src.models.voucher import Voucher, VoucherKind, signed_amount
 from src.services import (
     financial_reports_service,
     ledger_service,
@@ -112,7 +112,7 @@ def _doc_block(db: Session, model, date_col, amount_col, date_from, date_to,
 
 
 def _voucher_total(db: Session, kind, date_from, date_to) -> Decimal:
-    stmt = select(func.coalesce(func.sum(Voucher.amount), 0)).where(Voucher.kind == kind)
+    stmt = select(func.coalesce(func.sum(signed_amount()), 0)).where(Voucher.kind == kind)
     if date_from:
         stmt = stmt.where(Voucher.voucher_date >= date_from)
     if date_to:

@@ -31,7 +31,7 @@ from src.models.sales import (
 from src.models.stock import LocationKind
 from src.models.transfer import StockTransfer, StockTransferLine, TransferStatus
 from src.models.user import User
-from src.models.voucher import Voucher, VoucherKind
+from src.models.voucher import Voucher, VoucherKind, signed_amount
 from src.models.warehouse import Custody, Warehouse
 from src.services import ledger_service, sales_service
 from src.services.rep_store_service import rep_store
@@ -205,7 +205,7 @@ def _period_figures(db: Session, view: CurrentUser, ids: list[int], d1: date, d2
             coll_s[rid] = coll_s.get(rid, zero) + Decimal(str(total or 0))
         vrep = _voucher_rep()
         cv = _receipts_stmt(view, d1, d2).where(vrep.in_(ids)).with_only_columns(
-            vrep.label("rep"), Voucher.amount.label("amount")).subquery()
+            vrep.label("rep"), signed_amount().label("amount")).subquery()
         for rid, n, total in db.execute(
                 select(cv.c.rep, func.count(), func.coalesce(func.sum(cv.c.amount), 0))
                 .group_by(cv.c.rep)).all():

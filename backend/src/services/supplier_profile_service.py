@@ -13,7 +13,7 @@ from src.models.ledger import Account, Direction, LedgerLine
 from src.services import ledger_service
 from src.models.purchasing import PurchaseInvoice, PurchaseReturn
 from src.models.supplier import Supplier, SupplierAccount
-from src.models.voucher import Voucher, VoucherKind
+from src.models.voucher import Voucher, VoucherKind, signed_amount
 
 
 class SupplierProfileError(Exception):
@@ -159,9 +159,8 @@ def profile(db: Session, supplier_id: int, *, limit: int = 200) -> Profile:
         for v in payments
     ]
     total_payments = to_money(db.scalar(
-        select(func.coalesce(func.sum(Voucher.amount), 0)).where(
-            Voucher.supplier_id == supplier_id, Voucher.kind == VoucherKind.payment,
-            Voucher.reverses_id.is_(None))) or 0)
+        select(func.coalesce(func.sum(signed_amount()), 0)).where(
+            Voucher.supplier_id == supplier_id, Voucher.kind == VoucherKind.payment)) or 0)
 
     return Profile(
         supplier_id=supplier_id,

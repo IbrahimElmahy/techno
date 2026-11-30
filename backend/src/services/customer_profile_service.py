@@ -13,7 +13,7 @@ from src.models.customer import MERGED_MARK, Customer, CustomerAccount
 from src.models.ledger import Account, Direction, LedgerLine
 from src.services import ledger_service
 from src.models.sales import SalesInvoice, SalesReturn
-from src.models.voucher import Voucher, VoucherKind
+from src.models.voucher import Voucher, VoucherKind, signed_amount
 
 
 class CustomerProfileError(Exception):
@@ -244,10 +244,9 @@ def profile(db: Session, customer_id: int, *, limit: int = 200) -> Profile:
     ]
     total_receipts = to_money(
         db.scalar(
-            select(func.coalesce(func.sum(Voucher.amount), 0)).where(
+            select(func.coalesce(func.sum(signed_amount()), 0)).where(
                 Voucher.customer_id == customer_id,
                 Voucher.kind == VoucherKind.receipt,
-                Voucher.reverses_id.is_(None),
             )
         )
         or 0
