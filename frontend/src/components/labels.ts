@@ -18,6 +18,7 @@ export const ENTRY_TYPE_LABEL: Record<string, string> = {
   cheque_settle: 'تحصيل شيك',
   cheque_bounce: 'ارتداد شيك',
   expense: 'مصروف',
+  expense_refund: 'استرداد مصروف',
   expense_bill: 'فاتورة مصروف',
   settlement_discount: 'خصم مسموح/مكتسب',
   inventory: 'قيد مخزني',

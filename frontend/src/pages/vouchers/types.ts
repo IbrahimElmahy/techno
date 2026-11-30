@@ -16,6 +16,8 @@ export interface VoucherRecord {
   external_document_number?: string | null;
   family?: string | null;
   is_reversal: boolean;
+  refund_of_id?: number | null;
+  treasury_id?: number | null;
   actor_name?: string | null;
 }
 

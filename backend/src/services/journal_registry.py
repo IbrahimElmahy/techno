@@ -29,6 +29,7 @@ _ROUTING: dict[str, str] = {
     "receipt": "CSH",
     "payment": "CSH",
     "expense": "CSH",
+    "expense_refund": "CSH",
     "expense_bill": "BILL",
     "settlement_discount": "MISC",
     "cash_transfer": "CSH",

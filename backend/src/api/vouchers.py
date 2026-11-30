@@ -193,6 +193,7 @@ class VoucherOut(BaseModel):
     vehicle_id: int | None = None
     ledger_entry_id: int | None
     is_reversal: bool
+    refund_of_id: int | None = None
     actor_name: str | None = None
 
 
@@ -295,6 +296,7 @@ def _out(v, names: dict[int, str] | None = None) -> VoucherOut:
         cash_account_id=getattr(v, "cash_account_id", None),
         vehicle_id=getattr(v, "vehicle_id", None),
         is_reversal=v.reverses_id is not None,
+        refund_of_id=getattr(v, "refund_of_id", None),
         actor_name=(names or {}).get(v.actor_user_id),
     )
 
@@ -578,6 +580,50 @@ def create_expense(
             cost_center_id=body.cost_center_id, statement1=body.statement1, external_document_number=body.external_document_number,
             cost_center_distribution=body.cost_center_distribution, vehicle_id=body.vehicle_id,
             fixed_asset=body.fixed_asset.model_dump() if body.fixed_asset else None)
+    except (VoucherError, TreasuryError, LedgerError) as exc:
+        raise _conflict(exc)
+    db.commit()
+    return _out(v)
+
+
+class ExpenseRefundIn(BaseModel):
+    amount: Decimal
+    voucher_date: date | None = None
+    treasury_id: int | None = None
+    description: str | None = Field(default=None, max_length=255)
+    reference: str | None = Field(default=None, max_length=80)
+    external_document_number: str | None = Field(default=None, max_length=40)
+
+
+@router.get("/vouchers/expenses/{voucher_id}/refundable")
+def expense_refundable(
+    voucher_id: int,
+    current: CurrentUser = Depends(require_capability(CAP_VOUCHER_READ)),
+    db: Session = Depends(get_db),
+) -> dict:
+    v = get_voucher_row(db, voucher_id, current)
+    refunded = voucher_service.refunded_total(db, v.id)
+    return {"amount": v.amount, "refunded": refunded, "remaining": v.amount - refunded}
+
+
+@router.post("/vouchers/expenses/{voucher_id}/refund", response_model=VoucherOut,
+             status_code=status.HTTP_201_CREATED)
+def refund_expense(
+    voucher_id: int,
+    body: ExpenseRefundIn,
+    current: CurrentUser = Depends(require_capability(CAP_VOUCHER_WRITE)),
+    db: Session = Depends(get_db),
+) -> VoucherOut:
+    if current.role == RoleName.sales_rep:
+        raise HTTPException(status.HTTP_403_FORBIDDEN,
+                            {"code": "forbidden", "message": "المصروفات من المكتب فقط."})
+    branch_scope.guard(db, current, Voucher, voucher_id, "السند غير موجود.")
+    try:
+        v = voucher_service.refund_expense(
+            db, voucher_id=voucher_id, amount=body.amount, actor_user_id=current.id,
+            actor_role=current.role, voucher_date=body.voucher_date,
+            treasury_id=body.treasury_id, description=body.description,
+            reference=body.reference, external_document_number=body.external_document_number)
     except (VoucherError, TreasuryError, LedgerError) as exc:
         raise _conflict(exc)
     db.commit()

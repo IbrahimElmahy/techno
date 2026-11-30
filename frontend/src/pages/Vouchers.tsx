@@ -49,6 +49,7 @@ import ReceiptModal from './vouchers/ReceiptModal';
 import PaymentModal from './vouchers/PaymentModal';
 import HandoverModal from './vouchers/HandoverModal';
 import ExpenseModal from './vouchers/ExpenseModal';
+import ExpenseRefundModal from './vouchers/ExpenseRefundModal';
 import TransferModal from './vouchers/TransferModal';
 import ChequeModal from './vouchers/ChequeModal';
 
@@ -159,6 +160,7 @@ const Vouchers: React.FC = () => {
   const [stLoading, setStLoading] = useState(false);
 
   const [treasuries, setTreasuries] = useState<any[]>([]);
+  const [refundOf, setRefundOf] = useState<VoucherRecord | null>(null);
   const [expenseAccounts, setExpenseAccounts] = useState<any[]>([]);
   const [expenseGroups, setExpenseGroups] = useState<any[]>([]);
   const [accountNames, setAccountNames] = useState<Record<number, string>>({});
@@ -434,6 +436,7 @@ const Vouchers: React.FC = () => {
       family: (v as any).family ?? null,
       entryId: (v as any).ledger_entry_id ?? null,
       isReversal: v.is_reversal,
+      isRefund: !!v.refund_of_id && !v.is_reversal,
       voucherId: v.id,
     };
   };
@@ -651,7 +654,10 @@ const Vouchers: React.FC = () => {
       dataIndex: 'amount',
       width: 120,
       align: 'left' as const,
-      render: (v: string) => <b>{money(v)}</b>,
+      render: (v: string, r: VoucherRecord) => (
+        r.refund_of_id && !r.is_reversal
+          ? <b style={{ color: '#389e0d' }}>− {money(v)}</b>
+          : <b>{money(v)}</b>),
     },
     { title: 'الخزينة / الصندوق', key: 'cash_box', width: 170,
       render: (_: any, r: VoucherRecord) => cashOf(r) },
@@ -673,12 +679,18 @@ const Vouchers: React.FC = () => {
           <DocumentHistoryButton iconOnly entityType="voucher" entityId={r.id}
             documentNumber={r.document_number} />
           <Tooltip title="المرفقات"><span><AttachmentsButton docType="voucher" docId={r.id} /></span></Tooltip>
-          {!r.is_reversal && ['receipt', 'payment', 'expense'].includes(r.kind) && (
+          {!r.is_reversal && !r.refund_of_id && r.kind === 'expense' && (
+            <Tooltip title="استرداد">
+              <Button size="small" icon={<UndoOutlined />} onClick={() => setRefundOf(r)} />
+            </Tooltip>
+          )}
+          {!r.is_reversal && !r.refund_of_id && ['receipt', 'payment', 'expense'].includes(r.kind) && (
             <Tooltip title="تعديل">
               <Button size="small" icon={<EditOutlined />} onClick={() => editVoucher(r)} />
             </Tooltip>
           )}
           {r.is_reversal && <Tag>عكسي</Tag>}
+          {r.refund_of_id && !r.is_reversal && <Tag color="green">استرداد</Tag>}
           <Popconfirm
             title="مسح السند؟"
             description="سيُحذف هو وقيده، ويعود الرصيد إلى ما كان عليه."
@@ -743,7 +755,7 @@ const Vouchers: React.FC = () => {
     <span className="sl-foot">
       <span>عدد: <b>{vTotal}</b></span>
       <span>إجمالي الصفحة: <b>{money(rows.filter((v) => !v.is_reversal)
-        .reduce((s, v) => s + Number(v.amount), 0))}</b></span>
+        .reduce((s, v) => s + (v.refund_of_id ? -1 : 1) * Number(v.amount), 0))}</b></span>
     </span>
   );
 
@@ -1318,6 +1330,11 @@ const Vouchers: React.FC = () => {
         form={expenseForm} posting={posting} submit={submit}
         expenseAccounts={expenseAccounts} expenseGroups={expenseGroups}
         loadExpenseAccounts={loadExpenseAccounts} treasuries={treasuries}
+      />
+
+      <ExpenseRefundModal
+        voucher={refundOf} onClose={() => setRefundOf(null)}
+        onSaved={() => { loadVouchers(); loadTreasuries(); }} treasuries={treasuries}
       />
 
       <TransferModal

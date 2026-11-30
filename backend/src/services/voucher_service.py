@@ -531,6 +531,76 @@ def create_expense(
     return voucher
 
 
+def refunded_total(db: Session, voucher_id: int) -> Decimal:
+    rows = db.execute(select(Voucher.id, Voucher.amount).where(
+        Voucher.refund_of_id == voucher_id, Voucher.reverses_id.is_(None))).all()
+    undone = set(db.scalars(select(Voucher.reverses_id).where(
+        Voucher.reverses_id.in_([r.id for r in rows]))).all()) if rows else set()
+    return sum((Decimal(r.amount) for r in rows if r.id not in undone), Decimal("0"))
+
+
+def refund_expense(
+    db: Session, *, voucher_id: int, amount, actor_user_id: int, actor_role: RoleName,
+    voucher_date: date | None = None, treasury_id: int | None = None,
+    description: str | None = None, reference: str | None = None,
+    external_document_number: str | None = None,
+) -> Voucher:
+    from src.models.analytic import LedgerLineDistribution
+    from src.models.ledger import LedgerLine
+
+    original = db.get(Voucher, voucher_id)
+    if original is None or original.kind != VoucherKind.expense:
+        raise VoucherError("سند المصروف غير موجود.")
+    if original.reverses_id is not None or original.refund_of_id is not None:
+        raise VoucherError("لا يمكن استرداد سند عكسي أو سند استرداد.")
+    if db.scalar(select(Voucher.id).where(Voucher.reverses_id == voucher_id)) is not None:
+        raise VoucherError("السند معكوس بالفعل.")
+    from src.services.financial_reports_service import effective_nature
+
+    account = db.get(Account, original.party_account_id)
+    if account is None or effective_nature(account) != AccountNature.expense:
+        raise VoucherError("الاسترداد لسندات المصروفات فقط — شراء الأصل يُستبعد من شاشة الأصول.")
+    value = _positive(amount)
+    remaining = to_money(Decimal(original.amount) - refunded_total(db, voucher_id))
+    if value > remaining:
+        raise VoucherError(f"المبلغ أكبر من المتبقي القابل للاسترداد ({remaining}).")
+    when = voucher_date or date.today()
+    if when < original.voucher_date:
+        raise VoucherError("تاريخ الاسترداد قبل تاريخ المصروف.")
+    if treasury_id is not None:
+        cash_account_id, safe_id = _cash_side(
+            db, actor_role=actor_role, actor_user_id=actor_user_id, treasury_id=treasury_id)
+    else:
+        cash_account_id, safe_id = original.cash_account_id, original.treasury_id
+    distribution = None
+    if original.ledger_entry_id:
+        line = db.scalar(select(LedgerLine).where(
+            LedgerLine.entry_id == original.ledger_entry_id,
+            LedgerLine.account_id == original.party_account_id))
+        if line is not None:
+            distribution = {
+                int(r.cost_center_id): to_money(r.percent)
+                for r in db.scalars(select(LedgerLineDistribution).where(
+                    LedgerLineDistribution.line_id == line.id))
+            } or None
+    v = _create(
+        db, kind=VoucherKind.expense, amount=value, cash_account_id=cash_account_id,
+        party_account_id=original.party_account_id, debit_account_id=cash_account_id,
+        credit_account_id=original.party_account_id, actor_user_id=actor_user_id,
+        voucher_date=when,
+        description=description or f"استرداد من {original.document_number}",
+        reference=reference, payment_method=original.payment_method,
+        entry_type="expense_refund",
+        statement=f"استرداد مصروف — {account.name if account else ''}".strip(),
+        treasury_id=safe_id, cost_center_id=original.cost_center_id,
+        cost_center_distribution=distribution, statement1=original.statement1,
+        external_document_number=external_document_number,
+    )
+    v.refund_of_id = original.id
+    db.flush()
+    return v
+
+
 def _drop_voucher_assets(db: Session, voucher_id: int, actor_user_id: int) -> None:
     from src.services import fixed_asset_service
     from src.services.fixed_asset_service import FixedAssetError
@@ -642,8 +712,6 @@ def create_handover(
     held = ledger_service.balance_of(db, custody.account_id)
     if value > held:
         raise VoucherError(f"رصيد عهدة المندوب {held} — لا يمكن توريد {value}.")
-    from src.models.user import User
-
     rep_user = db.get(User, rep_user_id)
     treasury = account_resolver.treasury_account(
         db, branch_id=rep_user.branch_id if rep_user is not None else None)
@@ -718,6 +786,10 @@ def replace_voucher(
         raise VoucherError("لا يمكن تعديل سند عكسي.")
     if db.scalar(select(Voucher.id).where(Voucher.reverses_id == voucher_id)) is not None:
         raise VoucherError("السند معكوس — لا يمكن تعديله.")
+    if original.refund_of_id is not None:
+        raise VoucherError("لا يمكن تعديل سند استرداد — احذفه وأنشئ غيره.")
+    if db.scalar(select(Voucher.id).where(Voucher.refund_of_id == voucher_id)) is not None:
+        raise VoucherError("على السند استردادات — احذفها أولًا.")
 
     keep = {
         "id": original.id, "document_number": original.document_number,
@@ -778,6 +850,8 @@ def reverse_voucher(db: Session, *, voucher_id: int, actor_user_id: int) -> Vouc
         raise VoucherError("لا يمكن عكس سند عكسي.")
     if db.scalar(select(Voucher).where(Voucher.reverses_id == voucher_id)) is not None:
         raise VoucherError("السند معكوس بالفعل.")
+    if refunded_total(db, voucher_id) > 0:
+        raise VoucherError("على السند استردادات — اعكسها أولًا.")
     _drop_voucher_assets(db, voucher_id, actor_user_id)
     counter = ledger_service.reverse_entry(db, original_id=original.ledger_entry_id,
                                            actor_user_id=actor_user_id)
@@ -791,6 +865,7 @@ def reverse_voucher(db: Session, *, voucher_id: int, actor_user_id: int) -> Vouc
         reference=original.reference, description=f"عكس {original.document_number}",
         statement1=getattr(original, "statement1", None),
         ledger_entry_id=counter.id, reverses_id=voucher_id, actor_user_id=actor_user_id,
+        refund_of_id=original.refund_of_id,
         family=getattr(original, "family", None),
         cost_center_id=getattr(original, "cost_center_id", None),
         branch_id=getattr(original, "branch_id", None),

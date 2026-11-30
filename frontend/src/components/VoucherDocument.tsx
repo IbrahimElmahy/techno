@@ -28,6 +28,7 @@ export interface VoucherDoc {
   family?: string | null;
   entryId?: number | null;
   isReversal?: boolean;
+  isRefund?: boolean;
   voucherId?: number | null;
 }
 
@@ -98,6 +99,7 @@ const STATEMENT: Record<VoucherKind, string> = {
 };
 
 function titleOf(d: VoucherDoc): string {
+  if (d.isRefund) return 'سند استرداد مصروف';
   return d.kind === 'receipt' && d.family ? `${VOUCHER_TITLES.receipt} — ${d.family}` : VOUCHER_TITLES[d.kind];
 }
 

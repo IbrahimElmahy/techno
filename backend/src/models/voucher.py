@@ -65,6 +65,9 @@ class Voucher(Base):
     reverses_id: Mapped[int | None] = mapped_column(
         ForeignKey("voucher.id"), unique=True, nullable=True
     )
+    refund_of_id: Mapped[int | None] = mapped_column(
+        ForeignKey("voucher.id"), nullable=True, index=True
+    )
     actor_user_id: Mapped[int] = mapped_column(ForeignKey("user.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), nullable=False
@@ -72,4 +75,6 @@ class Voucher(Base):
 
 
 def signed_amount():
-    return case((Voucher.reverses_id.is_not(None), -Voucher.amount), else_=Voucher.amount)
+    return case(
+        ((Voucher.reverses_id.is_not(None)) != (Voucher.refund_of_id.is_not(None)), -Voucher.amount),
+        else_=Voucher.amount)

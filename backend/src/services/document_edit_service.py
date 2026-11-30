@@ -212,6 +212,8 @@ def delete_voucher(db: Session, *, voucher_id: int, actor_user_id: int) -> None:
     if voucher is None:
         raise DocumentEditError("السند غير موجود.")
     doc = voucher.document_number
+    if db.scalar(select(Voucher.id).where(Voucher.refund_of_id == voucher_id)) is not None:
+        raise DocumentEditError("على السند استردادات — احذفها أولًا.")
 
     mirrors = db.scalars(select(Voucher).where(Voucher.reverses_id == voucher_id)).all()
     for m in mirrors:
