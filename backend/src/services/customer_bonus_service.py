@@ -120,9 +120,9 @@ def _unsplit(db: Session, ids: list[int] | None) -> list[tuple]:
             d = docs.setdefault(doc_id, {"cid": cid, "number": number, "day": day,
                                          "net": to_money(net or 0), "all": ZERO, "fam": {}})
             amount = to_money(line_total or 0)
-            d["all"] += amount
             fam = _LINE_FAMILY.get(item_points.family_of(category))
             if fam:
+                d["all"] += amount
                 d["fam"][fam] = d["fam"].get(fam, ZERO) + amount
         for doc_id, d in docs.items():
             for fam, amount in d["fam"].items():

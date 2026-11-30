@@ -380,8 +380,6 @@ def create_sale(
         cust_acc = customer_service.require_account(db, customer_id, family=family)
     except (MergeError, customer_service.CustomerError) as exc:
         raise SalesError(str(exc)) from exc
-    if family is None and cust_acc is not None:
-        family = getattr(cust_acc, "family", None)
     cash_acc = account_resolver.explicit_treasury(db, cash_account_id) or account_resolver.resolve_cash_account(
         db, role=actor_role, user_id=actor_user_id, family=family,
         branch_id=branch_for(db, actor_user_id=actor_user_id,
@@ -914,8 +912,6 @@ def create_standalone_return(
         cust_acc = customer_service.require_account(db, customer_id, family=family)
     except (MergeError, customer_service.CustomerError) as exc:
         raise SalesError(str(exc)) from exc
-    if family is None and cust_acc is not None:
-        family = getattr(cust_acc, "family", None)
 
     if (origin_location_kind == LocationKind.warehouse
             and getattr(customer, "default_return_warehouse_id", None) is None):
