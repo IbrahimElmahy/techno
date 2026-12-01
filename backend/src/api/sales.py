@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from datetime import date, timedelta
 from typing import Literal
 
-from sqlalchemy import Date, case, cast, delete as sa_delete, func, or_, select
+from sqlalchemy import Date, and_, case, cast, delete as sa_delete, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from src.lib.doc_order import newest_first
@@ -1219,7 +1219,9 @@ def bonus_report(
     current: CurrentUser = Depends(require_capability(CAP_SALES_READ)),
     db: Session = Depends(get_db),
 ) -> dict:
-    qty_value = SalesInvoiceLine.quantity * SalesInvoiceLine.unit_price
+    fixed = func.coalesce(SalesInvoiceLine.fixed_discount_pct, 0)
+    qty_value = SalesInvoiceLine.quantity * SalesInvoiceLine.unit_price * case(
+        (and_(fixed > 0, fixed < 100), (100 - fixed) / 100), else_=1)
     qty_cost = SalesInvoiceLine.quantity * func.coalesce(SalesInvoiceLine.unit_cost, 0)
     if group == "rep":
         key = SalesInvoice.rep_id
