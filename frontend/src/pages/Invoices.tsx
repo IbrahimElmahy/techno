@@ -1641,9 +1641,13 @@ function couponsTotal(inv: any): number {
   const invoiceDoc = (inv: any): InvoiceDoc | null => {
     if (!inv) return null;
     const customer = customers.find((c) => c.id === inv.customer_id);
+    const bonusUnit = (l: any) => {
+      const fixed = Number(l.fixed_discount_pct || 0);
+      return Number(l.unit_price || 0) * (fixed > 0 && fixed < 100 ? 1 - fixed / 100 : 1);
+    };
     const bonusValue = inv.is_bonus
       ? (inv.lines || []).reduce((s: number, l: any) =>
-        s + Number(l.quantity || 0) * Number(l.unit_price || 0), 0)
+        s + Number(l.quantity || 0) * bonusUnit(l), 0)
       : null;
     return {
       kind: 'sale',
@@ -1686,10 +1690,10 @@ function couponsTotal(inv: any): number {
         quantity: l.quantity,
         unit: l.unit || unitsCache[l.item_id]?.find((u) => u.is_base)?.name
           || products.find((p) => p.id === l.item_id)?.unit_of_measure || null,
-        unit_price: l.unit_price,
-        discount_pct: l.discount_pct,
+        unit_price: inv.is_bonus ? bonusUnit(l) : l.unit_price,
+        discount_pct: inv.is_bonus ? 0 : l.discount_pct,
         points: (pointValues[l.item_id] || 0) * Number(l.quantity || 0),
-        line_total: l.line_total,
+        line_total: inv.is_bonus ? bonusUnit(l) * Number(l.quantity || 0) : l.line_total,
         warehouse: warehouses.find((w) => w.id === l.warehouse_id)?.name ?? null,
       })),
     };

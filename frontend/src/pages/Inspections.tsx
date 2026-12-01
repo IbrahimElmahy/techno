@@ -791,16 +791,6 @@ const Inspections: React.FC<{ fixedKind?: 'technician' | 'regular' }> = ({ fixed
       >
         {(
           <>
-            <Descriptions column={1} bordered size="small" style={{ marginBottom: 12 }}
-              className="insp-key-facts">
-              <Descriptions.Item label="العنوان">
-                {[detail.owner_address, detail.floor_number ? `الدور ${detail.floor_number}` : '']
-                  .filter(Boolean).join(' - ') || '—'}
-              </Descriptions.Item>
-              <Descriptions.Item label="تفاصيل الزيارة">
-                <span style={{ whiteSpace: 'pre-wrap' }}>{detail.visit_details || '—'}</span>
-              </Descriptions.Item>
-            </Descriptions>
             <Card size="small" style={{ marginBottom: 12 }} title="إجراءات المراجعة">
               <Space wrap>
                 <Radio.Group
@@ -874,6 +864,8 @@ const Inspections: React.FC<{ fixedKind?: 'technician' | 'regular' }> = ({ fixed
                 {detail.owner_phone || '—'}
               </Descriptions.Item>
               <Descriptions.Item label="الرقم القومي">{detail.national_id || '—'}</Descriptions.Item>
+              <Descriptions.Item label="العنوان">{detail.owner_address || '—'}</Descriptions.Item>
+              <Descriptions.Item label="الدور">{detail.floor_number || '—'}</Descriptions.Item>
               <Descriptions.Item label="توصيف المعاينة">
                 {detail.description || '—'}
               </Descriptions.Item>
@@ -898,6 +890,9 @@ const Inspections: React.FC<{ fixedKind?: 'technician' | 'regular' }> = ({ fixed
                 ) : (
                   detail.merchant_name || detail.purchase_shop || '—'
                 )}
+              </Descriptions.Item>
+              <Descriptions.Item label="تفاصيل الزيارة">
+                <span style={{ whiteSpace: 'pre-wrap' }}>{detail.visit_details || '—'}</span>
               </Descriptions.Item>
             </Descriptions>
             <Table<InspectionLine>

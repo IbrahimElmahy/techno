@@ -85,6 +85,7 @@ def _sales_union(include_bonus: bool | str):
         sale = sale.where(si.is_bonus.is_(True))
     elif not include_bonus:
         sale = sale.where(or_(si.is_bonus.is_(None), si.is_bonus.is_(False)))
+    ret_cust = aliased(Customer)
     ret_amount = func.coalesce(
         rl.line_total,
         rl.quantity * func.coalesce(rl.unit_price, 0)
@@ -97,7 +98,7 @@ def _sales_union(include_bonus: bool | str):
             sr.branch_id.label("branch_id"),
             func.coalesce(rl.location_id, sr.origin_location_id).label("loc_id"),
             sr.customer_id.label("party_id"), sr.rep_id.label("rep_id"),
-            rl.item_id.label("item_id"), cast(literal(None), String(24)).label("tier"),
+            rl.item_id.label("item_id"), cast(ret_cust.default_price_tier, String(24)).label("tier"),
             (-rl.quantity * func.coalesce(rl.unit_factor, one)).label("qty"),
             (-rl.quantity * func.coalesce(rl.unit_price, 0)).label("gross"),
             (-ret_amount * _ratio(sr.value, func.sum(ret_amount).over(
@@ -108,6 +109,7 @@ def _sales_union(include_bonus: bool | str):
             sr.family.label("family"),
         )
         .join(sr, sr.id == rl.return_id)
+        .outerjoin(ret_cust, ret_cust.id == sr.customer_id)
         .where(sr.reversed_at.is_(None))
     )
     if include_bonus == "only":
@@ -206,6 +208,14 @@ def analyse(
     terr = aliased(Territory)
     main_terr = aliased(Territory)
 
+    def _joined_filtered(stmt):
+        return _apply_joins_filters(
+            stmt, ln=ln, party=party, terr=terr, main_terr=main_terr, sales=sales, db=db,
+            date_from=date_from, date_to=date_to, branch_id=branch_id, warehouse_id=warehouse_id,
+            party_id=party_id, party_type=party_type, rep_id=rep_id, territory_id=territory_id,
+            governorate_id=governorate_id, item_id=item_id, category=category,
+            price_tier=price_tier, kind=kind, family=family)
+
     exprs: dict[str, tuple] = {}
     if "document" in dims:
         exprs["document"] = (ln.c.doc_id, ln.c.doc_no)
@@ -268,7 +278,23 @@ def analyse(
                   missing_cost.label("missing_cost"), docs.label("docs"),
                   return_docs.label("return_docs"), parties.label("parties"),
                   items.label("items")).select_from(ln)
+    counts_stmt = select(docs.label("docs"), return_docs.label("return_docs"),
+                         parties.label("parties"), items.label("items")).select_from(ln)
+    stmt = _joined_filtered(stmt)
+    counts_stmt = _joined_filtered(counts_stmt) if group else None
 
+    if group:
+        stmt = stmt.group_by(*group)
+    rows_raw = db.execute(stmt.limit(MAX_ROWS + 1)).mappings().all()
+    truncated = len(rows_raw) > MAX_ROWS
+    rows_raw = rows_raw[:MAX_ROWS]
+    distinct_totals = db.execute(counts_stmt).mappings().one() if counts_stmt is not None else None
+    return _shape(db, dims, rows_raw, truncated, distinct_totals, sales, side, order)
+
+
+def _apply_joins_filters(stmt, *, ln, party, terr, main_terr, sales, db, date_from, date_to,
+                         branch_id, warehouse_id, party_id, party_type, rep_id, territory_id,
+                         governorate_id, item_id, category, price_tier, kind, family):
     stmt = stmt.outerjoin(party, party.id == ln.c.party_id)
     stmt = stmt.outerjoin(User, User.id == ln.c.rep_id)
     stmt = stmt.outerjoin(Item, Item.id == ln.c.item_id)
@@ -310,14 +336,14 @@ def analyse(
         stmt = stmt.where(ln.c.kind == kind)
     if family and sales:
         stmt = stmt.where(ln.c.family.in_(family))
+    return stmt
 
-    if group:
-        stmt = stmt.group_by(*group)
-    rows_raw = db.execute(stmt.limit(MAX_ROWS + 1)).mappings().all()
-    truncated = len(rows_raw) > MAX_ROWS
-    rows_raw = rows_raw[:MAX_ROWS]
 
+def _shape(db, dims, rows_raw, truncated, distinct_totals, sales, side, order) -> dict:
     warehouses = {w.id: w.name for w in db.scalars(select(Warehouse)).all()}
+    type_labels = dict(db.execute(
+        select(LookupOption.value, LookupOption.label)
+        .where(LookupOption.category == "customer_type")).all())
     cat_labels = dict(db.execute(
         select(LookupOption.value, LookupOption.label)
         .where(LookupOption.category == lookup_service.ITEM_CATEGORY)).all())
@@ -338,7 +364,7 @@ def analyse(
         if d == "year":
             return str(key)[:4]
         if d == "party_type":
-            return CUSTOMER_TYPES.get(str(key), str(key))
+            return type_labels.get(str(key)) or CUSTOMER_TYPES.get(str(key), str(key))
         if d == "price_tier":
             k = getattr(key, "value", key)
             return TIER_LABELS.get(str(k), str(k))
@@ -393,8 +419,12 @@ def analyse(
         (x.get(f"{d}_id") or "") if d in ("day", "month", "year") else "" for d in dims)
         + ((x.get("document_date") or "", x.get("document") or "") if doc else ()),
         reverse=order == "desc")
-    totals = _finish({m: sum((Decimal(str(v[m] or 0)) for v in merged.values()), Decimal(0))
-                      for m in measures}, sales)
+    summed = {m: sum((Decimal(str(v[m] or 0)) for v in merged.values()), Decimal(0))
+              for m in measures}
+    if distinct_totals is not None:
+        summed.update({m: distinct_totals[m] or 0
+                       for m in ("docs", "return_docs", "parties", "items")})
+    totals = _finish(summed, sales)
     return {"side": side, "dims": dims, "rows": rows, "totals": totals,
             "truncated": truncated}
 

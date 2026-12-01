@@ -350,6 +350,10 @@ class SaleDraftLine {
 
   double get gross => quantity * unitPrice;
   double get net => netOf(gross, discountPct);
+  double get bonusUnitPrice => fixedDiscountPct > 0 && fixedDiscountPct < 100
+      ? netOf(unitPrice, fixedDiscountPct)
+      : unitPrice;
+  double get bonusValue => quantity * bonusUnitPrice;
 
   Map<String, Object?> toRow(int invoiceLocalId) => {
         'invoice_local_id': invoiceLocalId,

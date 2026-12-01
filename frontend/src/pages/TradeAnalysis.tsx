@@ -466,6 +466,27 @@ export default function TradeAnalysis({ side: fixedSide }: { side?: Side }) {
         rowClassName={(r: Row) => (r.__group ? 'ta-group-row' : '')}
         pagination={{ defaultPageSize: PAGE_SIZE, showSizeChanger: true }}
         scroll={{ x: 'max-content' }}
+        summary={!pivot && totals && rows.length > 1 ? () => {
+          const visible = (cols.columns as any[]);
+          const firstMeasure = visible.findIndex((c) => measures.some((m) => m.key === c.dataIndex));
+          return (
+            <Table.Summary>
+              <Table.Summary.Row className="auto-total">
+                {firstMeasure > 0 && (
+                  <Table.Summary.Cell index={0} colSpan={firstMeasure}><b>الإجمالي</b></Table.Summary.Cell>
+                )}
+                {visible.slice(Math.max(firstMeasure, 0)).map((c, j) => {
+                  const m = measures.find((x) => x.key === c.dataIndex);
+                  return (
+                    <Table.Summary.Cell key={c.key ?? j} index={Math.max(firstMeasure, 0) + j} align="left">
+                      {m ? <b>{fmt(m.kind, totals[m.key])}</b> : null}
+                    </Table.Summary.Cell>
+                  );
+                })}
+              </Table.Summary.Row>
+            </Table.Summary>
+          );
+        } : undefined}
       />
     </ListPage>
   );

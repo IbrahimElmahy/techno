@@ -219,7 +219,7 @@ class _InvoicePrintScreenState extends State<InvoicePrintScreen> {
     final prevByFamily = _familyBalances(inv['prev_balances'] as String?);
     final family = inv['family'] as String?;
     final isBonus = (inv['is_bonus'] as int? ?? 0) == 1;
-    final bonusValue = _lines.fold<double>(0, (t, l) => t + l.gross);
+    final bonusValue = _lines.fold<double>(0, (t, l) => t + l.bonusValue);
     final coupons = _coupons(inv['coupons'] as String?);
     final now = DateTime.now().toIso8601String();
     final printedAt = '${now.substring(0, 10)} ${now.substring(11, 16)}';
@@ -396,10 +396,10 @@ class _InvoicePrintScreenState extends State<InvoicePrintScreen> {
                     decoration: pw.BoxDecoration(
                         color: i.isOdd ? PdfColors.grey100 : PdfColors.white),
                     children: [
-                      _cell(_money(isBonus ? _lines[i].gross : _lines[i].net),
+                      _cell(_money(isBonus ? _lines[i].bonusValue : _lines[i].net),
                           center: true, bold: true),
                       isBonus
-                          ? _cell(_money(_lines[i].unitPrice), center: true)
+                          ? _cell(_money(_lines[i].bonusUnitPrice), center: true)
                           : _netPriceCell(_lines[i]),
                       _cell(_trim(_lines[i].quantity), center: true),
                       _cell(_lines[i].itemName),

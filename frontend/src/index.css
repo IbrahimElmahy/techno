@@ -1684,7 +1684,6 @@ body.eg-resizing * {
   position: sticky; top: 8px;
   max-height: calc(100vh - 16px); overflow-y: auto;
 }
-.insp-split-panel .insp-key-facts .ant-descriptions-item-content { font-weight: 600; }
 .sl-table .insp-row-open > td { background: #d6ebff !important; }
 .sl-table .insp-row-last > td { background: #fffbe6 !important; }
 .sl-table .insp-row-open > td:first-child,
