@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { PAGE_SIZE } from '../utils/pagination';
+import { useActiveIds } from '../utils/activeIds';
 import { compareArabic, searchFilter, searchRank } from '../utils/arabicSort';
 import { customerFitsRep, customersOfRep } from '../utils/repScope';
 import { Alert, Button, Select, Tag, message } from 'antd';
@@ -103,13 +104,14 @@ export default function OpsReports() {
       .catch(console.error);
   }, []);
 
-  const repOptions = useMemo(() => users
+  const activeOf = useActiveIds(range);
+  const repOptions = useMemo(() => activeOf('reps', users, (u: any) => u.id, repId)
     .filter((u: any) => u.role === 'sales_rep' && (u.active !== false || u.id === repId))
     .map((u) => ({ value: u.id, label: String(u.full_name || u.username || `#${u.id}`) }))
-    .sort((a, b) => compareArabic(a.label, b.label)), [users, repId]);
-  const customerOptions = useMemo(() => customersOfRep(customers, repId)
+    .sort((a, b) => compareArabic(a.label, b.label)), [users, repId, activeOf]);
+  const customerOptions = useMemo(() => activeOf('customers', customersOfRep(customers, repId), (c: any) => c.id, customerId)
     .map((c) => ({ value: c.id, label: String(c.name ?? '') }))
-    .sort((a, b) => compareArabic(a.label, b.label)), [customers, repId]);
+    .sort((a, b) => compareArabic(a.label, b.label)), [customers, repId, activeOf, customerId]);
 
   useEffect(() => {
     if (!view) return;

@@ -9,6 +9,7 @@ import ListPage, { ListStat } from '../components/ListPage';
 import DateRangeFilter from '../components/DateRangeFilter';
 import { useTableColumns } from '../components/ColumnSettings';
 import { searchFilter, searchRank, sortByName } from '../utils/arabicSort';
+import { useActiveIds } from '../utils/activeIds';
 import { money, numeralsLocale } from '../utils/money';
 import { repOptions } from '../utils/reps';
 import { PAGE_SIZE } from '../utils/pagination';
@@ -175,6 +176,7 @@ export default function LedgerAnalysis() {
   const setFilter = (k: string, v: any) => setF((prev) => ({ ...prev, [k]: v }));
   const kinds = picked(f, 'party_kind');
   const oneKind = kinds.length === 1 ? kinds[0] : null;
+  const activeOf = useActiveIds(range);
   const parties = useMemo(() => {
     if (oneKind === 'supplier') return lists.suppliers || [];
     if (oneKind !== 'customer') return [];
@@ -230,7 +232,8 @@ export default function LedgerAnalysis() {
           <Select {...MULTI} showSearch placeholder="الطرف" value={picked(f, 'party_id')} style={{ minWidth: 220 }}
             popupMatchSelectWidth={false} onChange={(v) => setFilter('party_id', v)}
             filterOption={searchFilter} filterSort={searchRank}
-            options={parties.map((p: any) => ({ value: p.id, label: `${p.name}${p.code ? ` — ${p.code}` : ''}` }))} />
+            options={activeOf(oneKind === 'supplier' ? 'suppliers' : 'customers', parties, (p: any) => p.id, picked(f, 'party_id'))
+              .map((p: any) => ({ value: p.id, label: `${p.name}${p.code ? ` — ${p.code}` : ''}` }))} />
         )}
         <Select {...MULTI} showSearch placeholder="الفرع" value={picked(f, 'branch_id')} style={{ minWidth: 150 }}
           onChange={(v) => setFilter('branch_id', v)} filterOption={searchFilter} filterSort={searchRank}
@@ -240,7 +243,7 @@ export default function LedgerAnalysis() {
           options={(lists.territories || []).map((t) => ({ value: t.id, label: t.name }))} />
         <Select {...MULTI} showSearch placeholder="المندوب" value={picked(f, 'rep_id')} style={{ minWidth: 180 }}
           popupMatchSelectWidth={false} onChange={(v) => setFilter('rep_id', v)}
-          filterOption={searchFilter} filterSort={searchRank} options={repOptions(lists.reps || [])} />
+          filterOption={searchFilter} filterSort={searchRank} options={repOptions(activeOf('reps', lists.reps || [], (r: any) => r.id, picked(f, 'rep_id')))} />
         <Select {...MULTI} showSearch placeholder="مركز التكلفة" value={picked(f, 'cost_center_id')} style={{ minWidth: 170 }}
           onChange={(v) => setFilter('cost_center_id', v)} filterOption={searchFilter} filterSort={searchRank}
           options={(lists.costCenters || []).map((c) => ({ value: c.id, label: c.name }))} />

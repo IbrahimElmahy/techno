@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { searchFilter, searchRank, sortByName } from '../utils/arabicSort';
+import { useActiveIds } from '../utils/activeIds';
 import { useNavigate } from 'react-router-dom';
 import {
   Table, Select, Button, Tag, Typography, message, Drawer,
@@ -108,9 +109,11 @@ export default function PointsLedger() {
     [data?.kinds],
   );
 
+  const activeOf = useActiveIds(range);
   const customerOptions = useMemo(
-    () => sortByName(customers, (c) => c.name).map((c) => ({ value: c.id, label: c.name })),
-    [customers],
+    () => sortByName(activeOf('customers', customers, (c: any) => c.id, customerId), (c) => c.name)
+      .map((c) => ({ value: c.id, label: c.name })),
+    [customers, activeOf, customerId],
   );
 
   const rawColumns: ColumnsType<PointRow> = [
@@ -248,7 +251,7 @@ export default function PointsLedger() {
           value={repId}
           onChange={setRepId}
           style={{ minWidth: 200 }}
-          options={repOptions(reps)} filterOption={searchFilter} filterSort={searchRank} />
+          options={repOptions(activeOf('reps', reps, (r: any) => r.id, repId))} filterOption={searchFilter} filterSort={searchRank} />
         <Select
           className="sl-f-customer"
           allowClear showSearch

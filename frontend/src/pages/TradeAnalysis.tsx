@@ -15,6 +15,7 @@ import { MULTI, categorySet, filterParams, picked, territorySet, usePrune } from
 import { searchFilter, searchRank, sortByName } from '../utils/arabicSort';
 import { money, qty, numeralsLocale } from '../utils/money';
 import { repOptions } from '../utils/reps';
+import { useActiveIds } from '../utils/activeIds';
 import { PAGE_SIZE } from '../utils/pagination';
 import { printReport, type PrintColumn } from '../print/reportSheet';
 
@@ -350,6 +351,7 @@ export default function TradeAnalysis({ side: fixedSide }: { side?: Side }) {
   usePrune(f, setF, 'warehouse_id', warehouseList);
   usePrune(f, setF, 'item_id', itemList);
   usePrune(f, setF, 'party_id', partyList);
+  const activeOf = useActiveIds(range);
   const partyLabel = (p: any) => `${p.name}${p.code ? ` — ${p.code}` : ''}`;
 
   return (
@@ -396,7 +398,7 @@ export default function TradeAnalysis({ side: fixedSide }: { side?: Side }) {
         )}
         <Select {...MULTI} showSearch placeholder="المندوب" value={picked(f, 'rep_id')} style={{ minWidth: 180 }}
           popupMatchSelectWidth={false} onChange={(v) => setFilter('rep_id', v)}
-          filterOption={searchFilter} filterSort={searchRank} options={repOptions(lists.reps || [])} />
+          filterOption={searchFilter} filterSort={searchRank} options={repOptions(activeOf('reps', lists.reps || [], (r: any) => r.id, picked(f, 'rep_id')))} />
         {side === 'sales' && (
           <Select {...MULTI} showSearch placeholder="المنطقة" value={picked(f, 'territory_id')} style={{ minWidth: 160 }}
             onChange={(v) => setFilter('territory_id', v)} filterOption={searchFilter} filterSort={searchRank}
@@ -408,14 +410,16 @@ export default function TradeAnalysis({ side: fixedSide }: { side?: Side }) {
         <Select {...MULTI} showSearch placeholder={dimLabel.party} value={picked(f, 'party_id')} style={{ minWidth: 220 }}
           popupMatchSelectWidth={false} onChange={(v) => setFilter('party_id', v)}
           filterOption={searchFilter} filterSort={searchRank}
-          options={partyList.map((p: any) => ({ value: p.id, label: partyLabel(p) }))} />
+          options={activeOf(side === 'sales' ? 'customers' : 'suppliers', partyList, (p: any) => p.id, picked(f, 'party_id'))
+            .map((p: any) => ({ value: p.id, label: partyLabel(p) }))} />
         <TreeSelect multiple allowClear showSearch maxTagCount="responsive" placeholder="الفئة" value={picked(f, 'category')}
           style={{ minWidth: 180 }} popupMatchSelectWidth={false} onChange={(v) => setFilter('category', v)}
           treeData={categoryTreeOptions as any} treeNodeFilterProp="label" />
         <Select {...MULTI} showSearch placeholder="الصنف" value={picked(f, 'item_id')} style={{ minWidth: 220 }}
           popupMatchSelectWidth={false} onChange={(v) => setFilter('item_id', v)}
           filterOption={searchFilter} filterSort={searchRank}
-          options={itemList.map((i: any) => ({ value: i.id, label: `${i.name} — ${i.code}` }))} />
+          options={activeOf('items', itemList, (i: any) => i.id, picked(f, 'item_id'))
+            .map((i: any) => ({ value: i.id, label: `${i.name} — ${i.code}` }))} />
         {side === 'sales' && (
           <Select {...MULTI} placeholder="شريحة السعر" value={picked(f, 'price_tier')} style={{ minWidth: 150 }}
             onChange={(v) => setFilter('price_tier', v)}

@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PAGE_SIZE } from '../utils/pagination';
+import { useActiveIds } from '../utils/activeIds';
 import ShareButton from '../components/ShareButton';
 import { searchFilter, searchRank, compareArabic } from '../utils/arabicSort';
 import {
@@ -395,8 +396,9 @@ export default function AccountStatement() {
     };
     return accounts.filter(inTree);
   }, [accounts, mainKey, mainGroups]); // eslint-disable-line react-hooks/exhaustive-deps
+  const activeOf = useActiveIds(range);
   const subOptions = useMemo(() => {
-    const base = visibleAccounts.map(accountOption);
+    const base = activeOf('accounts', visibleAccounts, (a: any) => a.id, accountId).map(accountOption);
     const count = new Map<string, number>();
     base.forEach((o) => count.set(o.label, (count.get(o.label) ?? 0) + 1));
     const withBranch = base.map((o) => (count.get(o.label)! > 1 && branchOfCode(o.code)
@@ -405,7 +407,7 @@ export default function AccountStatement() {
     withBranch.forEach((o) => again.set(o.label, (again.get(o.label) ?? 0) + 1));
     return withBranch.map((o) => (again.get(o.label)! > 1 && o.code
       ? { ...o, label: `${o.label} (${o.code})` } : o));
-  }, [visibleAccounts]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [visibleAccounts, activeOf, accountId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!accountId || mainKey || !accounts.length) return;

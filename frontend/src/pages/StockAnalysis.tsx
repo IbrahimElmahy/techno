@@ -11,6 +11,7 @@ import { useTableColumns } from '../components/ColumnSettings';
 import { useLookup } from '../hooks/useLookup';
 import { useCategoryTree, categorySelectOptions } from '../hooks/useCategoryTree';
 import { MULTI, categorySet, filterParams, picked, usePrune } from '../utils/reportFilters';
+import { useActiveIds } from '../utils/activeIds';
 import { searchFilter, searchRank, sortByName } from '../utils/arabicSort';
 import { money, qty, numeralsLocale } from '../utils/money';
 import { PAGE_SIZE } from '../utils/pagination';
@@ -175,6 +176,7 @@ export default function StockAnalysis() {
     const all = (lists.warehouses || []).filter((w: any) => w.active !== false);
     return br.length ? all.filter((w: any) => br.includes(w.branch_id)) : all;
   }, [lists.warehouses, JSON.stringify(f.branch_id)]);
+  const activeOf = useActiveIds(range);
   const itemList = useMemo(() => {
     const cats = picked(f, 'category');
     const all = lists.items || [];
@@ -216,7 +218,7 @@ export default function StockAnalysis() {
         <Select {...MULTI} showSearch placeholder="الصنف" value={picked(f, 'item_id')} style={{ minWidth: 220 }}
           popupMatchSelectWidth={false} onChange={(v) => setFilter('item_id', v)}
           filterOption={searchFilter} filterSort={searchRank}
-          options={itemList.map((i: any) => ({ value: i.id, label: `${i.name} — ${i.code}` }))} />
+          options={activeOf('items', itemList, (i: any) => i.id, picked(f, 'item_id')).map((i: any) => ({ value: i.id, label: `${i.name} — ${i.code}` }))} />
         <Checkbox checked={includeCustody} onChange={(e) => setIncludeCustody(e.target.checked)}>عهد المناديب</Checkbox>
         <Checkbox checked={hideZero} onChange={(e) => setHideZero(e.target.checked)}>إخفاء الصفري</Checkbox>
         <Button className="sl-f-clear" icon={<ClearOutlined />}

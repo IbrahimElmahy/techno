@@ -19,6 +19,7 @@ import { printReport, type PrintColumn, type PrintTotal } from '../print/reportS
 import ListPage from '../components/ListPage';
 import { useCanSeeStats } from '../components/StatsRow';
 import { useAuth } from '../components/AuthProvider';
+import { useActiveIds } from '../utils/activeIds';
 import { money, numeralsLocale, qty } from '../utils/money';
 const DOC_SCREEN: Partial<Record<DocType, DocKind>> = {
   sale: 'invoice',
@@ -95,8 +96,10 @@ export default function TradeReports() {
   const parties = isSale ? customers : suppliers;
   const partyId = party && party.sale === isSale ? party.id : undefined;
   const setPartyId = (id?: number) => setParty(id ? { id, sale: isSale } : undefined);
-  const partyOptions = useMemo(() => sortByName(parties, (p: any) => p.name)
-    .map((p: any) => ({ value: p.id, label: String(p.name ?? '') })), [parties]);
+  const activeOf = useActiveIds(range);
+  const partyOptions = useMemo(() => sortByName(
+    activeOf(isSale ? 'customers' : 'suppliers', parties, (p: any) => p.id, partyId), (p: any) => p.name)
+    .map((p: any) => ({ value: p.id, label: String(p.name ?? '') })), [parties, activeOf, isSale, partyId]);
 
   useEffect(() => {
     Promise.all([
@@ -328,7 +331,7 @@ export default function TradeReports() {
         <Select
           allowClear showSearch
           placeholder="كل الأصناف" value={itemId} onChange={setItemId}
-          options={items.map((i) => ({ value: i.id, label: i.name }))} filterOption={searchFilter} filterSort={searchRank}/>
+          options={activeOf('items', items, (i) => i.id, itemId).map((i) => ({ value: i.id, label: i.name }))} filterOption={searchFilter} filterSort={searchRank}/>
         <Select showSearch
           allowClear placeholder="كل المخازن"
           value={warehouseId} onChange={setWarehouseId}

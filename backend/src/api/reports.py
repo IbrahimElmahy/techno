@@ -7,7 +7,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from sqlalchemy import Date, cast, func, select
+from sqlalchemy import Date, cast, func, select, text
 from sqlalchemy.orm import Session
 
 from src.auth.dependencies import CurrentUser, require_capability
@@ -27,6 +27,65 @@ from src.services import ledger_service
 from src.auth import branch_scope
 
 router = APIRouter(tags=["reports"], prefix="/reports")
+
+_ACTIVE_SQL = {
+    "customers": """
+        select customer_id from sales_invoice
+         where coalesce(invoice_date, created_at::date) between :f and :t
+        union select customer_id from sales_return
+         where coalesce(return_date, created_at::date) between :f and :t
+        union select customer_id from voucher where voucher_date between :f and :t
+        union select customer_id from inspection where inspection_date between :f and :t
+        union select merchant_customer_id from inspection where inspection_date between :f and :t
+        union select technician_customer_id from inspection where inspection_date between :f and :t
+        union select customer_id from coupon_receipt where received_date between :f and :t
+        union select customer_id from coupon_issue where issue_date between :f and :t""",
+    "suppliers": """
+        select supplier_id from purchase_invoice
+         where coalesce(purchase_date, created_at::date) between :f and :t
+        union select supplier_id from purchase_return
+         where coalesce(return_date, created_at::date) between :f and :t
+        union select supplier_id from voucher where voucher_date between :f and :t""",
+    "reps": """
+        select rep_id from sales_invoice
+         where coalesce(invoice_date, created_at::date) between :f and :t
+        union select rep_id from sales_return
+         where coalesce(return_date, created_at::date) between :f and :t
+        union select coalesce(rep_user_id, actor_user_id) from voucher
+         where voucher_date between :f and :t
+        union select rep_user_id from inspection where inspection_date between :f and :t
+        union select rep_user_id from coupon_receipt where received_date between :f and :t
+        union select rep_user_id from coupon_issue where issue_date between :f and :t""",
+    "items": """
+        select l.item_id from sales_invoice_line l join sales_invoice d on d.id = l.invoice_id
+         where coalesce(d.invoice_date, d.created_at::date) between :f and :t
+        union select l.item_id from sales_return_line l join sales_return d on d.id = l.return_id
+         where coalesce(d.return_date, d.created_at::date) between :f and :t
+        union select l.item_id from purchase_invoice_line l
+          join purchase_invoice d on d.id = l.invoice_id
+         where coalesce(d.purchase_date, d.created_at::date) between :f and :t
+        union select l.item_id from purchase_return_line l
+          join purchase_return d on d.id = l.return_id
+         where coalesce(d.return_date, d.created_at::date) between :f and :t""",
+    "accounts": """
+        select distinct ll.account_id from ledger_line ll
+          join ledger_entry le on le.id = ll.entry_id
+         where coalesce(le.entry_date, le.created_at::date) between :f and :t""",
+}
+
+
+@router.get("/active-ids")
+def active_ids(
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    current: CurrentUser = Depends(require_capability(CAP_SALES_READ)),
+    db: Session = Depends(get_db),
+) -> dict:
+    if date_from is None and date_to is None:
+        return {k: None for k in _ACTIVE_SQL}
+    params = {"f": date_from or date(1900, 1, 1), "t": date_to or date(2999, 12, 31)}
+    return {k: sorted(x for (x,) in db.execute(text(q), params) if x is not None)
+            for k, q in _ACTIVE_SQL.items()}
 
 
 @router.get("/production")
