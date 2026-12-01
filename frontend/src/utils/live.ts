@@ -96,6 +96,14 @@ export function onLiveEvent(fn: Listener): () => void {
   return () => { listeners.delete(fn); };
 }
 
+export const REPORT_TOPICS = [
+  'sales', 'purchases', 'vouchers', 'cheques', 'treasuries', 'inspections', 'coupon-receipts',
+  'coupon-custody', 'coupons', 'points', 'loyalty', 'customer-bonus', 'stock', 'transfers',
+  'manufacturing', 'wastage', 'expense-bills', 'ledger', 'journal', 'journal-entries', 'accounts',
+  'hr', 'customers', 'suppliers', 'settlement-discounts', 'fixed-assets', 'period-closing', 'orders',
+  'reservations', 'stock-counts', 'fleet',
+];
+
 export function useLiveRefresh(
   topics: string[],
   refresh: () => void,

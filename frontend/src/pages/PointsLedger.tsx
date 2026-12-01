@@ -17,6 +17,7 @@ import ListPage, { ListStat } from '../components/ListPage';
 import { repOptions } from '../utils/reps';
 import { useCanSeeStats } from '../components/StatsRow';
 import { qty as num } from '../utils/money';
+import { REPORT_TOPICS, useLiveRefresh } from '../utils/live';
 const { Text } = Typography;
 
 interface PointRow {
@@ -66,6 +67,7 @@ export default function PointsLedger() {
   const [range, setRange] = useState<[Dayjs, Dayjs] | null>(null);
   const [page, setPage] = useState(1);
 
+  useLiveRefresh(REPORT_TOPICS, () => { load(); });
   const load = async () => {
     setLoading(true);
     try {

@@ -20,6 +20,7 @@ import { textColumn, numberColumn } from '../components/gridColumns';
 
 import { useCanSeeStats } from '../components/StatsRow';
 import { money, numeralsLocale, qty } from '../utils/money';
+import { REPORT_TOPICS, useLiveRefresh } from '../utils/live';
 
 interface CollectionRow {
   rep_user_id: number; rep_name: string; receipts: number; collected: string;
@@ -52,6 +53,7 @@ export default function RepReports() {
     return p;
   }, [range, repId, statement]);
 
+  useLiveRefresh(REPORT_TOPICS, () => { load(); });
   const load = useCallback(async () => {
     setLoading(true);
     try {

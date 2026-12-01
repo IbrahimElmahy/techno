@@ -17,6 +17,7 @@ import { printReport, type PrintColumn } from '../print/reportSheet';
 import {
   INSPECTION_POINTS_PRESETS, type InspectionDim, type InspectionPeriod, type InspectionPreset,
 } from './inspectionPointsPresets';
+import { REPORT_TOPICS, useLiveRefresh } from '../utils/live';
 
 const PERIODS: InspectionPeriod[] = ['day', 'month'];
 
@@ -98,6 +99,7 @@ export default function InspectionPoints() {
     () => [...dims, ...(period !== 'none' ? [period as InspectionDim] : [])], [dims, period]);
 
   const seq = useRef(0);
+  useLiveRefresh(REPORT_TOPICS, () => { load(); });
   const load = async () => {
     const my = ++seq.current;
     setLoading(true);

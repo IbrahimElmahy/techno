@@ -18,6 +18,7 @@ import { money } from '../utils/money';
 import { PAGE_SIZE } from '../utils/pagination';
 import { searchFilter, searchRank } from '../utils/arabicSort';
 import { printReport } from '../print/reportSheet';
+import { REPORT_TOPICS, useLiveRefresh } from '../utils/live';
 
 type Family = 'بولي' | 'أبيض';
 
@@ -87,6 +88,7 @@ export default function CustomerBonus() {
   const [planForm] = Form.useForm();
   const [payForm] = Form.useForm();
 
+  useLiveRefresh(REPORT_TOPICS, () => { load(); });
   const load = useCallback(async () => {
     setLoading(true);
     try {

@@ -22,6 +22,7 @@ import ListPage from '../components/ListPage';
 import { useCanSeeStats } from '../components/StatsRow';
 import { useAuth } from '../components/AuthProvider';
 import { numeralsLocale } from '../utils/money';
+import { REPORT_TOPICS, useLiveRefresh } from '../utils/live';
 type Period = 'week' | 'month' | 'year';
 type Range = [Dayjs | null, Dayjs | null] | null;
 
@@ -192,6 +193,7 @@ function ProductionTab({ period, range, items, slots }: TabProps) {
   const [byPeriod, setByPeriod] = useState<ProdPeriodRow[]>([]);
   const [loading, setLoading] = useState(false);
 
+  useLiveRefresh(REPORT_TOPICS, () => { load(); });
   const load = async () => {
     setLoading(true);
     try {
@@ -268,6 +270,7 @@ function InventoryTab({ warehouses, items, slots }: TabProps) {
 
   const whName = (id: number) => warehouses.find((w) => w.id === id)?.name ?? `#${id}`;
 
+  useLiveRefresh(REPORT_TOPICS, () => { load(); });
   const load = async () => {
     setLoading(true);
     try {
@@ -347,6 +350,7 @@ function WastageTab({ range, warehouses, items, slots }: TabProps) {
 
   const whName = (id: number) => warehouses.find((w) => w.id === id)?.name ?? `#${id}`;
 
+  useLiveRefresh(REPORT_TOPICS, () => { load(); });
   const load = async () => {
     setLoading(true);
     try {
@@ -437,6 +441,7 @@ function StagnantTab({ warehouses, slots }: TabProps) {
 
   const whName = (id: number) => warehouses.find((w) => w.id === id)?.name ?? `#${id}`;
 
+  useLiveRefresh(REPORT_TOPICS, () => { load(); });
   const load = async () => {
     setLoading(true);
     try {
@@ -529,6 +534,7 @@ function SalesTab({ period, range, slots }: TabProps) {
   const [netTotal, setNetTotal] = useState<string>('0');
   const [loading, setLoading] = useState(false);
 
+  useLiveRefresh(REPORT_TOPICS, () => { load(); });
   const load = async () => {
     setLoading(true);
     try {

@@ -20,6 +20,7 @@ import { printReport, type PrintColumn, type PrintTotal } from '../print/reportS
 import ListPage from '../components/ListPage';
 import { useCanSeeStats } from '../components/StatsRow';
 import { money } from '../utils/money';
+import { REPORT_TOPICS, useLiveRefresh } from '../utils/live';
 type Dimension = 'cost_center' | 'branch';
 
 interface Row {
@@ -73,6 +74,7 @@ export default function Profitability() {
     return p;
   }, [dimension, range, includeUnassigned]);
 
+  useLiveRefresh(REPORT_TOPICS, () => { load(); });
   const load = async () => {
     setLoading(true);
     try {

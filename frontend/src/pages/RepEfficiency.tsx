@@ -10,6 +10,7 @@ import { useTableColumns } from '../components/ColumnSettings';
 import ShareButton from '../components/ShareButton';
 import { money } from '../utils/money';
 import { printReport, printMoney } from '../print/reportSheet';
+import { REPORT_TOPICS, useLiveRefresh } from '../utils/live';
 
 interface Row {
   rep_user_id: number;
@@ -64,6 +65,7 @@ export default function RepEfficiency() {
     try { localStorage.setItem('rep-efficiency:layout', v); } catch { return; }
   };
 
+  useLiveRefresh(REPORT_TOPICS, () => { load(); });
   const load = useCallback(async () => {
     setLoading(true);
     try {

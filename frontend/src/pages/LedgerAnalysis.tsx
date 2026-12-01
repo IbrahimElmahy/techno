@@ -15,6 +15,7 @@ import { repOptions } from '../utils/reps';
 import { PAGE_SIZE } from '../utils/pagination';
 import { printReport, type PrintColumn } from '../print/reportSheet';
 import { LEDGER_PRESETS, type LedgerDim, type LedgerPreset } from './ledgerAnalysisPresets';
+import { REPORT_TOPICS, useLiveRefresh } from '../utils/live';
 
 type Row = Record<string, any>;
 
@@ -72,6 +73,7 @@ export default function LedgerAnalysis() {
   }, []);
 
   const seq = useRef(0);
+  useLiveRefresh(REPORT_TOPICS, () => { load(); });
   const load = async () => {
     const my = ++seq.current;
     setLoading(true);

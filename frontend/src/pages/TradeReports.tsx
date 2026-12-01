@@ -21,6 +21,7 @@ import { useCanSeeStats } from '../components/StatsRow';
 import { useAuth } from '../components/AuthProvider';
 import { useActiveIds } from '../utils/activeIds';
 import { money, numeralsLocale, qty } from '../utils/money';
+import { REPORT_TOPICS, useLiveRefresh } from '../utils/live';
 const DOC_SCREEN: Partial<Record<DocType, DocKind>> = {
   sale: 'invoice',
   sale_return: 'return',
@@ -132,6 +133,7 @@ export default function TradeReports() {
     return p;
   }, [docType, level, groupBy, range, partyId, itemId, warehouseId, statement]);
 
+  useLiveRefresh(REPORT_TOPICS, () => { load(); });
   const load = async () => {
     setLoading(true);
     try {

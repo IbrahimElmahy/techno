@@ -34,6 +34,7 @@ import './AccountStatement.css';
 
 import { money, numeralsLocale } from '../utils/money';
 import { chronological, runningTotals } from '../utils/statementOrder';
+import { REPORT_TOPICS, useLiveRefresh } from '../utils/live';
 type Subject = 'account' | 'item';
 
 interface StatementLine {
@@ -238,8 +239,9 @@ export default function AccountStatement() {
 
   const grouped = subject === 'account' && !accountId && !!mainKey;
 
-  const load = async () => {
-    setExpandedKeys([]);
+  useLiveRefresh(REPORT_TOPICS, () => { load({ keep: true }); });
+  const load = async (opts?: { keep?: boolean }) => {
+    if (!opts?.keep) setExpandedKeys([]);
     if (subject === 'account') {
       if (!accountId && !mainKey) { setStatement(null); return; }
       if (!accountId && !accountsReady) return;
@@ -1216,7 +1218,7 @@ export default function AccountStatement() {
         {tableCols.control}
         <Button icon={<LinkOutlined />} onClick={copyLink}
           disabled={!statement?.lines?.length}>نسخ الرابط</Button>
-        <Button icon={<ReloadOutlined />} onClick={load}
+        <Button icon={<ReloadOutlined />} onClick={() => load()}
           disabled={isItem ? !itemId : (!accountId && !mainKey)}>تحديث</Button>
       </>)}
       filters={(<>

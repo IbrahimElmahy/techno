@@ -20,6 +20,7 @@ import StatementView, {
   buildStatement, flatten, KpiCards, mergeRows, StatementColumn,
 } from './incomeSheet/StatementView';
 import ListPage from '../components/ListPage';
+import { REPORT_TOPICS, useLiveRefresh } from '../utils/live';
 
 type Range = [Dayjs, Dayjs] | null;
 
@@ -145,6 +146,7 @@ const IncomeSheet: React.FC = () => {
 
   const changeRange = (r: Range) => { setRange(r); setUnit(inferUnit(r)); };
 
+  useLiveRefresh(REPORT_TOPICS, () => { load(); });
   const load = useCallback(async () => {
     if (!range) { setData(null); return; }
     setLoading(true);

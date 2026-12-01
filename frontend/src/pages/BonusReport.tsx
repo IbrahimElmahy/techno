@@ -12,6 +12,7 @@ import ListPage from '../components/ListPage';
 import ExportExcelButton from '../components/ExportExcelButton';
 import { printReport } from '../print/reportSheet';
 import { useQueryTab } from '../components/useQueryTab';
+import { REPORT_TOPICS, useLiveRefresh } from '../utils/live';
 
 type Group = 'customer' | 'rep' | 'month';
 interface Row { key: string | number | null; name: string; invoices: number; value: string; cost: string }
@@ -27,6 +28,7 @@ export default function BonusReport() {
   const canCost = useAuth().can('reports.profit');
   const [loading, setLoading] = useState(false);
 
+  useLiveRefresh(REPORT_TOPICS, () => { load(); });
   const load = () => {
     setLoading(true);
     api.get('/api/v1/sales/bonus-report', {

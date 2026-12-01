@@ -17,6 +17,7 @@ import { useCouponLifecycle } from './CouponLifecycle';
 
 import { useCanSeeStats } from '../components/StatsRow';
 import { numeralsLocale } from '../utils/money';
+import { REPORT_TOPICS, useLiveRefresh } from '../utils/live';
 
 interface PartyRow {
   customer_id: number | null;
@@ -61,6 +62,7 @@ export default function AfterSalesReports() {
   const [techs, setTechs] = useState<TechRow[]>([]);
   const [reps, setReps] = useState<RepRow[]>([]);
 
+  useLiveRefresh(REPORT_TOPICS, () => { load(); });
   const load = useCallback(async () => {
     setLoading(true);
     const params: any = {};

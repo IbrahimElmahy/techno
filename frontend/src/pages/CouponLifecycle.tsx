@@ -16,6 +16,7 @@ import { PAGE_SIZE, PAGE_SIZE_OPTIONS } from '../utils/pagination';
 import { numeralsLocale } from '../utils/money';
 import { columnsFromTable, exportCsv as writeCsv } from '../utils/exportCsv';
 import { printReport, type PrintColumn } from '../print/reportSheet';
+import { REPORT_TOPICS, useLiveRefresh } from '../utils/live';
 
 export interface LifecycleRow {
   key: string;
@@ -141,6 +142,7 @@ export function useCouponLifecycle(range: [Dayjs, Dayjs] | null, active: boolean
     return p;
   }, [dateField, range, repId, receiptRepId, partyId, plumberId, kind, status, onlyUnlinked, serialQuery]);
 
+  useLiveRefresh(REPORT_TOPICS, () => { load(); });
   const load = useCallback(async (pg = page, ps = pageSize) => {
     setLoading(true);
     try {

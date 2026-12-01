@@ -22,6 +22,7 @@ import { printReport, type PrintColumn, type PrintTotal } from '../print/reportS
 import ListPage from '../components/ListPage';
 import { useCanSeeStats } from '../components/StatsRow';
 import { money, numeralsLocale, qty as num } from '../utils/money';
+import { REPORT_TOPICS, useLiveRefresh } from '../utils/live';
 
 type Subject = 'points' | 'coupons' | 'coupon_receipts' | 'inspections' | 'cheques'
   | 'orders' | 'reservations';
@@ -144,6 +145,7 @@ export default function OpsReports() {
     return p;
   }, [subject, level, groupBy, range, customerId, repId, dueWithin, onlyOpen, statement]);
 
+  useLiveRefresh(REPORT_TOPICS, () => { load(); });
   const load = async () => {
     setLoading(true); setDenied(false);
     try {

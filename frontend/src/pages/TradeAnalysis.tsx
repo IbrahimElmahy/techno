@@ -20,6 +20,7 @@ import { PAGE_SIZE } from '../utils/pagination';
 import { printReport, type PrintColumn } from '../print/reportSheet';
 
 import { SALES_PRESETS, PURCHASE_PRESETS, type Preset, type Dim, type Period, type Layout } from './tradeAnalysisPresets';
+import { REPORT_TOPICS, useLiveRefresh } from '../utils/live';
 
 type Side = 'sales' | 'purchases';
 
@@ -160,6 +161,7 @@ export default function TradeAnalysis({ side: fixedSide }: { side?: Side }) {
     () => [...dims, ...(period !== 'none' ? [period as Dim] : [])], [dims, period]);
 
   const seq = useRef(0);
+  useLiveRefresh(REPORT_TOPICS, () => { load(); });
   const load = async () => {
     const my = ++seq.current;
     setLoading(true);
