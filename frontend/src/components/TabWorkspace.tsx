@@ -52,6 +52,7 @@ export default function TabWorkspace() {
   const stale = useRef<Set<string>>(new Set());
   const busy = useRef<Record<string, Busy>>({});
   const nodes = useRef<Record<string, HTMLDivElement | null>>({});
+  const touched = useRef<Set<string>>(new Set());
   const holders = useRef<Record<string, (el: HTMLDivElement | null) => void>>({});
   const activeRef = useRef(activeId);
   activeRef.current = activeId;
@@ -87,7 +88,8 @@ export default function TabWorkspace() {
     stale.current.delete(activeId);
     const tab = tabsRef.current.find((t) => t.id === activeId);
     const node = nodes.current[activeId];
-    if (!tab || SCREEN_EDITING(tab.path, busy.current[activeId], node)) return;
+    if (!tab || touched.current.has(activeId)
+      || SCREEN_EDITING(tab.path, busy.current[activeId], node)) return;
     setVersions((v) => ({ ...v, [activeId]: (v[activeId] ?? 0) + 1 }));
   }, [activeId]);
 
@@ -98,7 +100,20 @@ export default function TabWorkspace() {
       {alive.map((t) => {
         if (!busy.current[t.id]) busy.current[t.id] = { count: 0 };
         if (!holders.current[t.id]) {
-          holders.current[t.id] = (el) => { nodes.current[t.id] = el; };
+          const mark = () => { touched.current.add(t.id); };
+          holders.current[t.id] = (el) => {
+            const prev = nodes.current[t.id];
+            if (prev && prev !== el) {
+              prev.removeEventListener('pointerdown', mark, true);
+              prev.removeEventListener('keydown', mark, true);
+            }
+            nodes.current[t.id] = el;
+            touched.current.delete(t.id);
+            if (el) {
+              el.addEventListener('pointerdown', mark, true);
+              el.addEventListener('keydown', mark, true);
+            }
+          };
         }
         return (
           <Panel key={`${t.id}:${versions[t.id] ?? 0}`} path={t.path} active={t.id === activeId}
