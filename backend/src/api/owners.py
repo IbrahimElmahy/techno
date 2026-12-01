@@ -34,6 +34,14 @@ class OwnerIn(BaseModel):
     active: bool = True
 
 
+def _phone(value: str | None, label: str) -> str | None:
+    try:
+        return phones.checked(value, label)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            {"code": "invalid_phone", "message": str(exc)}) from exc
+
+
 class OwnerPatch(BaseModel):
     name: str | None = Field(default=None, max_length=160)
     phone: str | None = Field(default=None, max_length=32)
@@ -165,8 +173,8 @@ def list_owners(
             id=o.id,
             code=o.code,
             name=o.name,
-            phone=phones.display(o.phone) or None,
-            phone2=phones.display(o.phone2) or None,
+            phone=phones.shown(o.phone) or None,
+            phone2=phones.shown(o.phone2) or None,
             national_id=o.national_id,
             address=o.address,
             floor_number=o.floor_number,
@@ -203,8 +211,8 @@ def get_owner(
         id=owner.id,
         code=owner.code,
         name=owner.name,
-        phone=phones.display(owner.phone) or None,
-        phone2=phones.display(owner.phone2) or None,
+        phone=phones.shown(owner.phone) or None,
+        phone2=phones.shown(owner.phone2) or None,
         national_id=owner.national_id,
         address=owner.address,
         floor_number=owner.floor_number,
@@ -226,7 +234,7 @@ def get_owner(
                 status=i.status.value if hasattr(i.status, "value") else str(i.status),
                 printed=i.printed,
                 technician_name=i.technician_name,
-                technician_phone=phones.display(i.technician_phone) or None,
+                technician_phone=phones.shown(i.technician_phone) or None,
                 purchase_shop=i.purchase_shop,
                 total_points=i.total_points,
             )
@@ -243,8 +251,8 @@ def create_owner(
 ) -> OwnerListItem:
     owner = Owner(
         name=body.name.strip(),
-        phone=phones.normalize(body.phone),
-        phone2=phones.normalize(body.phone2),
+        phone=_phone(body.phone, "رقم الهاتف"),
+        phone2=_phone(body.phone2, "رقم الهاتف الثاني"),
         national_id=body.national_id.strip() if body.national_id else None,
         address=body.address.strip() if body.address else None,
         floor_number=body.floor_number.strip() if body.floor_number else None,
@@ -263,8 +271,8 @@ def create_owner(
         id=owner.id,
         code=owner.code,
         name=owner.name,
-        phone=phones.display(owner.phone) or None,
-        phone2=phones.display(owner.phone2) or None,
+        phone=phones.shown(owner.phone) or None,
+        phone2=phones.shown(owner.phone2) or None,
         national_id=owner.national_id,
         address=owner.address,
         floor_number=owner.floor_number,
@@ -291,9 +299,9 @@ def update_owner(
     if body.name is not None:
         owner.name = body.name.strip()
     if body.phone is not None:
-        owner.phone = phones.normalize(body.phone)
+        owner.phone = _phone(body.phone, "رقم الهاتف")
     if body.phone2 is not None:
-        owner.phone2 = phones.normalize(body.phone2)
+        owner.phone2 = _phone(body.phone2, "رقم الهاتف الثاني")
     if body.national_id is not None:
         owner.national_id = body.national_id.strip() or None
     if body.address is not None:
@@ -321,8 +329,8 @@ def update_owner(
         id=owner.id,
         code=owner.code,
         name=owner.name,
-        phone=phones.display(owner.phone) or None,
-        phone2=phones.display(owner.phone2) or None,
+        phone=phones.shown(owner.phone) or None,
+        phone2=phones.shown(owner.phone2) or None,
         national_id=owner.national_id,
         address=owner.address,
         floor_number=owner.floor_number,

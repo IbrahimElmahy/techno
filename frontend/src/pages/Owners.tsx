@@ -11,12 +11,14 @@ import {
   Descriptions,
   Space,
   Typography,
+  Form,
   message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
   ReloadOutlined,
   EyeOutlined,
+  EditOutlined,
   HomeOutlined,
   UserOutlined,
 } from '@ant-design/icons';
@@ -85,6 +87,9 @@ export default function Owners() {
   const [territories, setTerritories] = useState<TerritoryOption[]>([]);
 
   const [selectedOwner, setSelectedOwner] = useState<OwnerDetail | null>(null);
+  const [editing, setEditing] = useState<OwnerListItem | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [editForm] = Form.useForm();
   const [detailLoading, setDetailLoading] = useState(false);
 
   const fetchUsersAndTerritories = async () => {
@@ -125,6 +130,32 @@ export default function Owners() {
   useEffect(() => {
     fetchOwners();
   }, [territoryId, serviceRepId, hasInspections]);
+
+  const openEdit = (o: OwnerListItem) => {
+    setEditing(o);
+    editForm.setFieldsValue({
+      name: o.name, phone: o.phone ?? '', phone2: (o as any).phone2 ?? '',
+      national_id: o.national_id ?? '', address: o.address ?? '', floor_number: o.floor_number ?? '',
+    });
+  };
+
+  const saveEdit = async () => {
+    if (!editing) return;
+    const v = await editForm.validateFields();
+    setSaving(true);
+    try {
+      await api.patch(`/api/v1/owners/${editing.id}`, v);
+      message.success('تم حفظ بيانات المالك');
+      const id = editing.id;
+      setEditing(null);
+      fetchOwners();
+      if (selectedOwner?.id === id) openOwnerDetail(id);
+    } catch (err: any) {
+      message.error(err?.response?.data?.detail?.message || 'تعذر حفظ بيانات المالك');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const openOwnerDetail = async (id: number) => {
     setDetailLoading(true);
@@ -225,16 +256,19 @@ export default function Owners() {
     {
       title: 'إجراءات',
       key: 'actions',
-      width: 90,
+      width: 120,
       align: 'center' as const,
       render: (_: any, record: OwnerListItem) => (
-        <Button
-          size="small"
-          icon={<EyeOutlined />}
-          onClick={() => openOwnerDetail(record.id)}
-        >
-          عرض
-        </Button>
+        <Space size={4}>
+          <Button
+            size="small"
+            icon={<EyeOutlined />}
+            onClick={() => openOwnerDetail(record.id)}
+          >
+            عرض
+          </Button>
+          <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(record)} />
+        </Space>
       ),
     },
   ];
@@ -316,6 +350,9 @@ export default function Owners() {
         open={Boolean(selectedOwner)}
         onCancel={() => setSelectedOwner(null)}
         footer={[
+          <Button key="edit" icon={<EditOutlined />} onClick={() => selectedOwner && openEdit(selectedOwner)}>
+            تعديل
+          </Button>,
           <Button key="close" type="primary" onClick={() => setSelectedOwner(null)}>
             إغلاق
           </Button>,
@@ -388,6 +425,31 @@ export default function Owners() {
             />
           </div>
         )}
+      </Modal>
+
+      <Modal
+        title={`تعديل بيانات المالك: ${editing?.name ?? ''}`}
+        open={Boolean(editing)}
+        onCancel={() => setEditing(null)}
+        onOk={saveEdit}
+        okText="حفظ"
+        cancelText="إلغاء"
+        confirmLoading={saving}
+        destroyOnHidden
+        width={520}
+      >
+        <Form form={editForm} layout="vertical">
+          <Form.Item name="name" label="الاسم" rules={[{ required: true, whitespace: true, message: 'اكتب الاسم' }]}>
+            <Input maxLength={160} />
+          </Form.Item>
+          <Space style={{ display: 'flex' }} align="start">
+            <Form.Item name="phone" label="الهاتف"><Input maxLength={32} dir="ltr" /></Form.Item>
+            <Form.Item name="phone2" label="هاتف آخر"><Input maxLength={32} dir="ltr" /></Form.Item>
+          </Space>
+          <Form.Item name="national_id" label="الرقم القومي"><Input maxLength={32} dir="ltr" /></Form.Item>
+          <Form.Item name="address" label="العنوان"><Input maxLength={255} /></Form.Item>
+          <Form.Item name="floor_number" label="الدور"><Input maxLength={16} /></Form.Item>
+        </Form>
       </Modal>
     </>
   );

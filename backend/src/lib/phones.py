@@ -64,3 +64,20 @@ def is_placeholder(value) -> bool:
 
 def display(value) -> str:
     return normalize(value) or ""
+
+
+def shown(value) -> str:
+    raw = str(value if value is not None else "").strip()
+    if normalize(raw):
+        return normalize(raw)
+    return raw if len(_bare(raw)) >= 6 else ""
+
+
+def checked(value, label: str) -> str | None:
+    raw = str(value if value is not None else "").strip()
+    if not raw:
+        return None
+    num = normalize(raw)
+    if num is None:
+        raise ValueError(f"{label} غير صحيح ({raw}) — رقم الموبايل ١١ رقمًا ويبدأ بـ01.")
+    return num

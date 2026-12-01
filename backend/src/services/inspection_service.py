@@ -640,6 +640,8 @@ _EDITABLE_FIELDS = {
     "merchant_customer_id", "purchase_shop", "purchase_shop_phone", "visit_details",
 }
 
+_PHONE_LABELS = {"owner_phone": "رقم هاتف المالك", "technician_phone": "رقم هاتف الفني"}
+
 
 def update_inspection(db: Session, inspection: Inspection, *, fields: dict,
                       lines: list[LineIn] | None, actor_user_id: int) -> Inspection:
@@ -657,6 +659,16 @@ def update_inspection(db: Session, inspection: Inspection, *, fields: dict,
             value = value.strip() or None
         if key == "owner_name" and not value:
             raise InspectionError("اسم المالك مطلوب.")
+        if key in _PHONE_LABELS and value != (getattr(inspection, key) or "").strip():
+            try:
+                value = phones.checked(value, _PHONE_LABELS[key])
+            except ValueError as exc:
+                raise InspectionError(str(exc)) from exc
+            if key == "owner_phone" and value and inspection.owner_id is not None:
+                from src.models.owner import Owner
+                owner = db.get(Owner, inspection.owner_id)
+                if owner is not None and not phones.normalize(owner.phone):
+                    owner.phone = value
         if key in ("technician_customer_id", "merchant_customer_id") and value is not None:
             if db.get(Customer, value) is None:
                 raise InspectionError("العميل المختار غير موجود.")
