@@ -15,7 +15,7 @@ import {
   CheckCircleOutlined,
   CloseCircleOutlined,
   SaveOutlined,
-  ArrowLeftOutlined,
+  CloseOutlined,
   EnvironmentOutlined,
   SafetyCertificateOutlined,
   EditOutlined,
@@ -111,6 +111,10 @@ const Inspections: React.FC<{ fixedKind?: 'technician' | 'regular' }> = ({ fixed
   const [users, setUsers] = useState<UserRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [detail, setDetail] = useState<InspectionRecord | null>(null);
+  const lastKey = `inspections.last.${fixedKind ?? 'all'}`;
+  const [lastId, setLastId] = useState<number | null>(() => {
+    try { return Number(localStorage.getItem(lastKey)) || null; } catch { return null; }
+  });
   const [editing, setEditing] = useState<InspectionRecord | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
@@ -235,6 +239,8 @@ const Inspections: React.FC<{ fixedKind?: 'technician' | 'regular' }> = ({ fixed
   const openDetail = (record: InspectionRecord) => {
     setDetail(record);
     setVisitTypeEdit(record.visit_type || 'معاينة');
+    setLastId(record.id);
+    try { localStorage.setItem(lastKey, String(record.id)); } catch { /* empty */ }
   };
 
   const patchDetail = (updated: InspectionRecord) => {
@@ -601,7 +607,8 @@ const Inspections: React.FC<{ fixedKind?: 'technician' | 'regular' }> = ({ fixed
 
   return (
     <>
-      {!detail && (
+      <div className={detail ? 'insp-split' : undefined}>
+      <div className="insp-split-list">
       <ListPage
         icon={isVisits ? <EnvironmentOutlined /> : <MobileOutlined />}
         title={isVisits ? 'الزيارات العادية' : 'المعاينات'}
@@ -725,6 +732,7 @@ const Inspections: React.FC<{ fixedKind?: 'technician' | 'regular' }> = ({ fixed
             preserveSelectedRowKeys: true,
           }}
           onRow={(record) => ({ onClick: () => openDetail(record), style: { cursor: 'pointer' } })}
+          rowClassName={(r) => (r.id === detail?.id ? 'insp-row-open' : r.id === lastId ? 'insp-row-last' : '')}
           pagination={{
             current: page,
             pageSize: pageSize,
@@ -738,7 +746,7 @@ const Inspections: React.FC<{ fixedKind?: 'technician' | 'regular' }> = ({ fixed
           columns={tableCols.columns}
         />
       </ListPage>
-      )}
+      </div>
 
       <Modal open={calOpen} title="ضبط طباعة شهادة الضمان" okText="حفظ" cancelText="إلغاء"
         onOk={saveCal} onCancel={() => setCalOpen(false)} width={420}>
@@ -760,11 +768,12 @@ const Inspections: React.FC<{ fixedKind?: 'technician' | 'regular' }> = ({ fixed
       </Modal>
 
       {detail && (
+      <div className="insp-split-panel">
       <Card
+        size="small"
         title={(
           <Space>
-            <Button type="text" icon={<ArrowLeftOutlined />}
-              onClick={() => setDetail(null)}>رجوع</Button>
+            <Button type="text" icon={<CloseOutlined />} onClick={() => setDetail(null)} />
             <span>{`شهادة ${detail.certificate_number ?? '—'} — ${detail.owner_name}`}</span>
           </Space>
         )}
@@ -782,7 +791,17 @@ const Inspections: React.FC<{ fixedKind?: 'technician' | 'regular' }> = ({ fixed
       >
         {(
           <>
-            <Card size="small" style={{ marginBottom: 16 }} title="إجراءات المراجعة">
+            <Descriptions column={1} bordered size="small" style={{ marginBottom: 12 }}
+              className="insp-key-facts">
+              <Descriptions.Item label="العنوان">
+                {[detail.owner_address, detail.floor_number ? `الدور ${detail.floor_number}` : '']
+                  .filter(Boolean).join(' - ') || '—'}
+              </Descriptions.Item>
+              <Descriptions.Item label="تفاصيل الزيارة">
+                <span style={{ whiteSpace: 'pre-wrap' }}>{detail.visit_details || '—'}</span>
+              </Descriptions.Item>
+            </Descriptions>
+            <Card size="small" style={{ marginBottom: 12 }} title="إجراءات المراجعة">
               <Space wrap>
                 <Radio.Group
                   value={visitTypeEdit}
@@ -855,8 +874,6 @@ const Inspections: React.FC<{ fixedKind?: 'technician' | 'regular' }> = ({ fixed
                 {detail.owner_phone || '—'}
               </Descriptions.Item>
               <Descriptions.Item label="الرقم القومي">{detail.national_id || '—'}</Descriptions.Item>
-              <Descriptions.Item label="العنوان">{detail.owner_address || '—'}</Descriptions.Item>
-              <Descriptions.Item label="الدور">{detail.floor_number || '—'}</Descriptions.Item>
               <Descriptions.Item label="توصيف المعاينة">
                 {detail.description || '—'}
               </Descriptions.Item>
@@ -881,9 +898,6 @@ const Inspections: React.FC<{ fixedKind?: 'technician' | 'regular' }> = ({ fixed
                 ) : (
                   detail.merchant_name || detail.purchase_shop || '—'
                 )}
-              </Descriptions.Item>
-              <Descriptions.Item label="تفاصيل الزيارة">
-                {detail.visit_details || '—'}
               </Descriptions.Item>
             </Descriptions>
             <Table<InspectionLine>
@@ -912,11 +926,10 @@ const Inspections: React.FC<{ fixedKind?: 'technician' | 'regular' }> = ({ fixed
           </>
         )}
 
-        <div style={{ marginTop: 16, textAlign: 'left' }}>
-          <Button size="large" onClick={() => setDetail(null)}>إغلاق</Button>
-        </div>
       </Card>
+      </div>
       )}
+      </div>
       <InspectionEditModal
         record={editing as any}
         onClose={() => setEditing(null)}
