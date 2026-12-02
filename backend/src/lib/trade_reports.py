@@ -148,8 +148,10 @@ def _collect(db: Session, doc_type: str, date_from, date_to, party_id, item_id, 
 
     elif doc_type == "purchase":
         pairs = db.execute(
-            select(PurchaseInvoiceLine, PurchaseInvoice)
-            .join(PurchaseInvoice, PurchaseInvoice.id == PurchaseInvoiceLine.invoice_id)
+            _window(select(PurchaseInvoiceLine, PurchaseInvoice)
+                    .join(PurchaseInvoice, PurchaseInvoice.id == PurchaseInvoiceLine.invoice_id),
+                    func.coalesce(PurchaseInvoice.purchase_date,
+                                  cast(PurchaseInvoice.created_at, Date)), date_from, date_to)
             .order_by(PurchaseInvoice.id)
         ).all()
         for ln, doc in pairs:
@@ -162,39 +164,37 @@ def _collect(db: Session, doc_type: str, date_from, date_to, party_id, item_id, 
                 "item_id": ln.item_id,
                 "warehouse_id": ln.line_location_id or doc.location_id,
                 "quantity": to_qty(ln.quantity), "amount": to_money(ln.line_total),
-                "cost": None, "doc_net": to_money(doc.total),
+                "cost": None, "doc_net": to_money(doc.net or doc.total),
             })
 
     elif doc_type == "purchase_return":
         pairs = db.execute(
-            select(PurchaseReturnLine, PurchaseReturn, PurchaseInvoice)
-            .join(PurchaseReturn, PurchaseReturn.id == PurchaseReturnLine.return_id)
-            .join(PurchaseInvoice, PurchaseInvoice.id == PurchaseReturn.purchase_invoice_id)
+            _window(select(PurchaseReturnLine, PurchaseReturn, PurchaseInvoice)
+                    .join(PurchaseReturn, PurchaseReturn.id == PurchaseReturnLine.return_id)
+                    .outerjoin(PurchaseInvoice,
+                               PurchaseInvoice.id == PurchaseReturn.purchase_invoice_id)
+                    .where(PurchaseReturn.reversed_at.is_(None)),
+                    func.coalesce(PurchaseReturn.return_date,
+                                  cast(PurchaseReturn.created_at, Date)), date_from, date_to)
             .order_by(PurchaseReturn.id)
         ).all()
         for ln, doc, inv in pairs:
-            unit = db.scalar(
-                select(PurchaseInvoiceLine.unit_price).where(
-                    PurchaseInvoiceLine.invoice_id == inv.id,
-                    PurchaseInvoiceLine.item_id == ln.item_id,
-                )
-            )
             rows.append({
                 "doc_id": doc.id, "document_number": doc.document_number,
                 "line_id": ln.id, "statement": report_statement.text_of(doc),
                 "branch_id": getattr(doc, "branch_id", None),
                 "date": _as_date(doc.return_date or doc.created_at),
-                "party_id": inv.supplier_id,
-                "item_id": ln.item_id, "warehouse_id": inv.location_id,
-                "quantity": to_qty(ln.quantity),
-                "amount": to_money(Decimal(str(unit or 0)) * Decimal(str(ln.quantity))),
+                "party_id": doc.supplier_id or (inv.supplier_id if inv else None),
+                "item_id": ln.item_id,
+                "warehouse_id": (ln.line_location_id or doc.origin_location_id
+                                 or (inv.location_id if inv else None)),
+                "quantity": to_qty(ln.quantity), "amount": to_money(ln.line_total),
                 "cost": None, "doc_net": to_money(doc.value),
             })
     else:
         raise TradeReportError(f"Unknown document type '{doc_type}'.")
 
-    if doc_type in ("sale", "sale_return"):
-        _spread_to_doc_net(rows)
+    _spread_to_doc_net(rows)
 
     wanted = report_statement.needle(statement)
     kept = [

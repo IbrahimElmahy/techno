@@ -247,6 +247,14 @@ def _eliminate_internal(cfg: dict, branch_id: int | None) -> bool:
     return branch_id is None and bool((cfg.get("consolidation") or {}).get("eliminate_internal"))
 
 
+def _doc_ratio(line_model, doc_fk, doc_model, doc_value):
+    lines = func.sum(line_model.line_total)
+    return (select(doc_fk.label("doc_id"), (doc_value / func.nullif(lines, 0)).label("r"))
+            .join(doc_model, doc_model.id == doc_fk)
+            .group_by(doc_fk, doc_value)
+            .subquery())
+
+
 def _sales_rows_many(db: Session, *, branch_id: int | None, periods: list[Period],
                      include_bonus: bool, internal: bool = False) -> list[list[dict]]:
     out: list[list[dict]] = [[] for _ in periods]
@@ -259,14 +267,16 @@ def _sales_rows_many(db: Session, *, branch_id: int | None, periods: list[Period
                                "family": fam or "", "warehouse_id": wh,
                                "value": D(value) * sign})
 
-    after = 1 - func.coalesce(SalesInvoice.combined_pct, 0) / 100
+    inv_r = _doc_ratio(SalesInvoiceLine, SalesInvoiceLine.invoice_id, SalesInvoice,
+                       SalesInvoice.net)
     inv_date = func.coalesce(SalesInvoice.invoice_date, cast(SalesInvoice.created_at, Date))
     inv_b = _bucket(inv_date, periods)
     inv = (
         select(inv_b, SalesInvoice.customer_id, Customer.name, Customer.customer_type,
                Item.category, SalesInvoice.family, SalesInvoiceLine.location_id,
-               func.sum(SalesInvoiceLine.line_total * after))
+               func.sum(SalesInvoiceLine.line_total * func.coalesce(inv_r.c.r, 1)))
         .join(SalesInvoice, SalesInvoice.id == SalesInvoiceLine.invoice_id)
+        .outerjoin(inv_r, inv_r.c.doc_id == SalesInvoiceLine.invoice_id)
         .join(Item, Item.id == SalesInvoiceLine.item_id)
         .outerjoin(Customer, Customer.id == SalesInvoice.customer_id)
         .where(_span(inv_date, periods))
@@ -282,14 +292,16 @@ def _sales_rows_many(db: Session, *, branch_id: int | None, periods: list[Period
         inv = inv.where(_not_internal(SalesInvoice.customer_id, _internal_customers()))
     run(inv, 1)
 
-    r_after = 1 - func.coalesce(SalesReturn.combined_pct, 0) / 100
+    ret_r = _doc_ratio(SalesReturnLine, SalesReturnLine.return_id, SalesReturn,
+                       SalesReturn.value)
     ret_date = func.coalesce(SalesReturn.return_date, cast(SalesReturn.created_at, Date))
     ret_b = _bucket(ret_date, periods)
     ret = (
         select(ret_b, SalesReturn.customer_id, Customer.name, Customer.customer_type,
                Item.category, SalesReturn.family, SalesReturnLine.location_id,
-               func.sum(SalesReturnLine.line_total * r_after))
+               func.sum(SalesReturnLine.line_total * func.coalesce(ret_r.c.r, 1)))
         .join(SalesReturn, SalesReturn.id == SalesReturnLine.return_id)
+        .outerjoin(ret_r, ret_r.c.doc_id == SalesReturnLine.return_id)
         .join(Item, Item.id == SalesReturnLine.item_id)
         .outerjoin(Customer, Customer.id == SalesReturn.customer_id)
         .where(_span(ret_date, periods), SalesReturn.reversed_at.is_(None))
@@ -384,11 +396,14 @@ def net_purchases(db: Session, *, branch_id: int | None, date_from: date, date_t
 
 def net_purchases_many(db: Session, *, branch_id: int | None, periods: list[Period],
                        exclude_categories, internal: bool = False) -> list[dict]:
-    after = 1 - func.coalesce(PurchaseInvoice.combined_pct, 0) / 100
+    p_r = _doc_ratio(PurchaseInvoiceLine, PurchaseInvoiceLine.invoice_id, PurchaseInvoice,
+                     func.coalesce(func.nullif(PurchaseInvoice.net, 0), PurchaseInvoice.total))
     p_date = func.coalesce(PurchaseInvoice.purchase_date, cast(PurchaseInvoice.created_at, Date))
     p_b = _bucket(p_date, periods)
-    stmt = (select(p_b, Item.category, func.sum(PurchaseInvoiceLine.line_total * after))
+    stmt = (select(p_b, Item.category,
+                   func.sum(PurchaseInvoiceLine.line_total * func.coalesce(p_r.c.r, 1)))
             .join(PurchaseInvoice, PurchaseInvoice.id == PurchaseInvoiceLine.invoice_id)
+            .outerjoin(p_r, p_r.c.doc_id == PurchaseInvoiceLine.invoice_id)
             .join(Item, Item.id == PurchaseInvoiceLine.item_id)
             .where(_span(p_date, periods))
             .group_by(*_by(p_b, periods), Item.category))
@@ -403,24 +418,25 @@ def net_purchases_many(db: Session, *, branch_id: int | None, periods: list[Peri
 
     r_date = func.coalesce(PurchaseReturn.return_date, cast(PurchaseReturn.created_at, Date))
     r_b = _bucket(r_date, periods)
-    rstmt = (select(r_b, PurchaseReturn.id, PurchaseReturn.value, PurchaseReturn.gross,
-                    Item.category, func.sum(PurchaseReturnLine.line_total))
+    pr_r = _doc_ratio(PurchaseReturnLine, PurchaseReturnLine.return_id, PurchaseReturn,
+                      PurchaseReturn.value)
+    rstmt = (select(r_b, Item.category,
+                    func.sum(PurchaseReturnLine.line_total * func.coalesce(pr_r.c.r, 1)))
              .join(PurchaseReturn, PurchaseReturn.id == PurchaseReturnLine.return_id)
+             .outerjoin(pr_r, pr_r.c.doc_id == PurchaseReturnLine.return_id)
              .join(Item, Item.id == PurchaseReturnLine.item_id)
              .where(_span(r_date, periods), PurchaseReturn.reversed_at.is_(None))
-             .group_by(*_by(r_b, periods), PurchaseReturn.id, PurchaseReturn.value,
-                       PurchaseReturn.gross, Item.category))
+             .group_by(*_by(r_b, periods), Item.category))
     if branch_id is not None:
         rstmt = rstmt.where(PurchaseReturn.branch_id == branch_id)
     if internal:
         rstmt = rstmt.where(_not_internal(PurchaseReturn.supplier_id, _internal_suppliers()))
     ret_by: list[dict[str, Decimal]] = [{} for _ in periods]
-    for b, _rid, value, gross, cat, line_sum in db.execute(rstmt).all():
+    for b, cat, v in db.execute(rstmt).all():
         if not 0 <= b < len(periods):
             continue
-        ratio = (D(value) / D(gross)) if D(gross) else Decimal(1)
         key = cat or "بدون فئة"
-        ret_by[b][key] = ret_by[b].get(key, ZERO) + D(line_sum) * ratio
+        ret_by[b][key] = ret_by[b].get(key, ZERO) + D(v)
     return [_purchases_summary(g, r, exclude_categories)
             for g, r in zip(gross_by, ret_by, strict=True)]
 
