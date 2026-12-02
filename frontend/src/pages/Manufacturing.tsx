@@ -869,6 +869,7 @@ function ProductionOrdersTab({
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [editingDone, setEditingDone] = useState(false);
 
   const [productionDate, setProductionDate] = useState<any>(null);
   const [branchId, setBranchId] = useState<number | undefined>();
@@ -934,7 +935,7 @@ function ProductionOrdersTab({
   useEffect(() => { load(); }, [page, pageSize, stateFilter, scope]);
 
   const resetForm = () => {
-    setEditingId(null); setProductionDate(null); setBranchId(undefined);
+    setEditingId(null); setEditingDone(false); setProductionDate(null); setBranchId(undefined);
     setExternalRef(''); setPaperRef(''); setStatement('');
     fillNext.current = true;
     api.get('/api/v1/manufacturing/production-orders/next-number')
@@ -977,6 +978,8 @@ function ProductionOrdersTab({
     markOpen(r.id, 'edit');
     refreshBoms();
     setEditingId(r.id);
+    const done = r.state === 'done';
+    setEditingDone(done);
     setProductionDate(r.production_date ? dayjs(r.production_date) : null);
     setBranchId(r.branch_id ?? undefined);
     fillNext.current = false;
@@ -986,13 +989,13 @@ function ProductionOrdersTab({
     setNotes(r.notes || '');
     setLines(r.products.map((p) => ({
       key: poSeq++, item_id: p.item_id, warehouse_id: p.warehouse_id ?? undefined,
-      planned_quantity: Number(p.planned_quantity), quantity: Number(p.quantity),
+      planned_quantity: Number(done ? p.quantity : p.planned_quantity), quantity: Number(p.quantity),
       bom_id: p.bom_id, expense_amount: Number(p.expense_amount),
       quantityTouched: true,
       materialsTouched: true,
       materials: r.materials.filter((m) => m.product_line_id === p.id).map((m) => ({
         key: poSeq++, item_id: m.item_id, warehouse_id: m.warehouse_id ?? undefined,
-        planned_quantity: Number(m.planned_quantity), quantity: Number(m.quantity),
+        planned_quantity: Number(done ? m.quantity : m.planned_quantity), quantity: Number(m.quantity),
         waste_quantity: Number(m.waste_quantity), stage: stageOf(m.stage),
         stageTouched: true,
       })),
@@ -1152,9 +1155,11 @@ function ProductionOrdersTab({
     paper_number: paperRef || undefined,
     statement1: statement || undefined,
     notes: notes || undefined,
+    ...(editingDone ? { allow_negative: true } : {}),
     products: lines.map((ln) => ({
       item_id: ln.item_id,
       planned_quantity: ln.planned_quantity,
+      ...(editingDone ? { quantity: ln.planned_quantity } : {}),
       warehouse_id: ln.warehouse_id ?? undefined,
       bom_id: ln.bom_id ?? undefined,
       expense_amount: ln.expense_amount ?? 0,
@@ -1163,6 +1168,7 @@ function ProductionOrdersTab({
         .map((m) => ({
           item_id: m.item_id,
           planned_quantity: m.planned_quantity ?? m.quantity,
+          ...(editingDone ? { quantity: m.planned_quantity ?? m.quantity } : {}),
           warehouse_id: m.warehouse_id ?? undefined,
           ...(m.stageTouched ? { stage: stageOf(m.stage) } : {}),
         })),
@@ -1184,7 +1190,7 @@ function ProductionOrdersTab({
     try {
       if (editingId) await api.put(`/api/v1/manufacturing/production-orders/${editingId}`, payload());
       else await api.post('/api/v1/manufacturing/production-orders', payload());
-      message.success(editingId ? 'تم حفظ المسودة' : 'تم فتح أمر تشغيل كمسودة — لا توجد حركة مخزون بعد');
+      message.success(editingDone ? 'تم حفظ التعديل' : editingId ? 'تم حفظ المسودة' : 'تم فتح أمر تشغيل كمسودة — لا توجد حركة مخزون بعد');
       closeEditor(); setPage(1); load();
     } catch (err) { console.error(err); } finally { setSaving(false); }
   };
@@ -1393,7 +1399,9 @@ function ProductionOrdersTab({
                 </Popconfirm>
               </>
             )}
-            {r.state === 'confirmed' && icon('تعديل', <EditOutlined />, () => openEdit(r))}
+            {(r.state === 'confirmed'
+              || (r.state === 'done' && !r.reversed && !r.is_reversal && !r.imported_from))
+              && icon('تعديل', <EditOutlined />, () => openEdit(r))}
             {r.state !== 'draft'
               && icon('طباعة إذن التشغيل', <PrinterOutlined />,
                       () => printOrder(r, 'production'))}
@@ -1554,13 +1562,13 @@ function ProductionOrdersTab({
       />
     </ListPage>
 
-      <TabModal centered title={editingId ? 'تعديل مسودة أمر تشغيل' : 'أمر تشغيل جديد'}
+      <TabModal centered title={editingDone ? 'تعديل أمر تشغيل منفّذ' : editingId ? 'تعديل مسودة أمر تشغيل' : 'أمر تشغيل جديد'}
         width={1050} open={open} onCancel={closeEditor} destroyOnHidden
         footer={
           <Space>
             <Button onClick={() => setLines((p) => [...p, newPOProduct()])}>+ منتج</Button>
             <Button type="primary" loading={saving} onClick={submit}>
-              {editingId ? 'حفظ المسودة' : 'فتح الأمر كمسودة'}
+              {editingDone ? 'حفظ التعديل' : editingId ? 'حفظ المسودة' : 'فتح الأمر كمسودة'}
             </Button>
           </Space>
         }>

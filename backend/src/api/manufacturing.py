@@ -13,6 +13,7 @@ from src.auth.dependencies import CurrentUser, require_capability
 from src.auth.rbac import CAP_MANUFACTURE_READ, CAP_MANUFACTURE_WRITE
 from src.core.db import get_db
 from src.models.stock import LocationKind
+from src.models.manufacturing import ProductionState
 from src.services import manufacturing_production_service as production_order_service
 from src.services import manufacturing_service
 from src.services.manufacturing_production_service import ProductionOrderError
@@ -765,7 +766,9 @@ def update_production_order(
     current: CurrentUser = Depends(require_capability(CAP_MANUFACTURE_WRITE)),
     db: Session = Depends(get_db),
 ) -> POOut:
-    _seen_po(db, order_id, current)
+    existing = _seen_po(db, order_id, current)
+    if existing.state == ProductionState.done:
+        return edit_production_order(order_id, body, current, db)
     try:
         order = production_order_service.update_order(
             db, order_id=order_id, products=_po_products(body), actor_user_id=current.id,

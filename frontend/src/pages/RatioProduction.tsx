@@ -190,8 +190,8 @@ export default function RatioProduction() {
   const estCost = matRows.reduce((s, m) => s + (m.quantity || 0) * Number(itemOf(m.item_id)?.purchase_price || 0), 0);
 
   const submit = async () => {
-    if (!outWh) { message.warning('اختر مخزن الإنتاج التام'); return; }
     const filled = lines.filter((l) => l.product_id);
+    if (!outWh && filled.some((l) => !l.warehouse_id)) { message.warning('اختر مخزن الإنتاج التام'); return; }
     if (!filled.length) { message.warning('أدخل منتجاً واحداً على الأقل'); return; }
     for (const l of filled) {
       const name = itemOf(l.product_id)?.name;
@@ -316,7 +316,7 @@ export default function RatioProduction() {
                 </Form.Item>
               </Col>
               <Col xs={12} md={6}>
-                <Form.Item label="مخزن الإنتاج التام" required style={{ marginBottom: 0 }}>
+                <Form.Item label="مخزن الإنتاج التام" style={{ marginBottom: 0 }}>
                   <Select showSearch placeholder="اختر المخزن" value={outWh} onChange={setOutWh}
                     dropdownRender={addNew('warehouse', (w) => { setWarehouses((l: any[]) => [...l, w]); setOutWh(w.id); })}
                     options={whOptions} filterOption={searchFilter} filterSort={searchRank} />

@@ -312,7 +312,7 @@ export default function ItemCard() {
             value={itemId} onChange={setItemId}
             options={pickableItems.map((i: any) => ({
               value: i.id,
-              label: dupNames.has((i.name || '').trim()) ? `${i.name} — ${branchOfCode(i.code)}` : i.name,
+              label: dupNames.has((i.name || '').trim()) ? `${i.name} — ${i.home_branch || branchOfCode(i.code)}` : i.name,
               search: i.code || '' }))}
             notFoundContent={category ? 'لا يوجد صنف بهذا الاسم في هذه الفئة' : undefined} filterOption={searchFilter} filterSort={searchRank}/>
           <Select showSearch

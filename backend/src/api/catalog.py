@@ -117,11 +117,21 @@ class ItemOut(BaseModel):
     on_hand: Decimal | None = None
     consumer_price: Decimal | None = None
     tier_prices: dict[str, Decimal] = {}
+    home_branch: str | None = None
+
+
+def _home_branch(code: str | None) -> str | None:
+    if not code or code.startswith(item_branch_service.SHARED_PREFIX):
+        return None
+    for name, prefix in item_branch_service.BRANCH_PREFIXES.items():
+        if code.startswith(prefix):
+            return name
+    return "أكتوبر"
 
 
 def _out(it: Item) -> ItemOut:
     return ItemOut(
-        id=it.id, code=it.code, name=it.name, kind=it.kind,
+        id=it.id, code=it.code, name=it.name, kind=it.kind, home_branch=_home_branch(it.code),
         unit_of_measure=it.unit_of_measure, purchase_price=it.purchase_price,
         sale_price=it.sale_price, is_serialized=it.is_serialized, active=it.active,
         default_warehouse_id=it.default_warehouse_id, category=it.category,
