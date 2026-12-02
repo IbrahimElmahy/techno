@@ -523,6 +523,8 @@ interface SalesRow {
 interface SalesPeriodRow {
   period: string;
   gross: string;
+  invoices?: string;
+  returns?: string;
   net: string;
 }
 
@@ -532,6 +534,8 @@ function SalesTab({ period, range, slots }: TabProps) {
   const [byPeriod, setByPeriod] = useState<SalesPeriodRow[]>([]);
   const [grossTotal, setGrossTotal] = useState<string>('0');
   const [netTotal, setNetTotal] = useState<string>('0');
+  const [invoicesTotal, setInvoicesTotal] = useState<string>('0');
+  const [returnsTotal, setReturnsTotal] = useState<string>('0');
   const [loading, setLoading] = useState(false);
 
   useLiveRefresh(REPORT_TOPICS, () => { load(); });
@@ -541,6 +545,8 @@ function SalesTab({ period, range, slots }: TabProps) {
       const params: Record<string, any> = { period, ...dateParams(range) };
       if (statement) params.statement = statement;
       const res = await api.get('/api/v1/reports/sales', { params });
+      setInvoicesTotal(res.data.invoices_total ?? '0');
+      setReturnsTotal(res.data.returns_total ?? '0');
       setRows((res.data.rows || []).map((r: any, i: number) => ({ ...r, _key: String(i) })));
       setByPeriod(res.data.by_period || []);
       setGrossTotal(res.data.gross_total ?? '0');
@@ -553,6 +559,8 @@ function SalesTab({ period, range, slots }: TabProps) {
   const footer = canSeeStats ? (
     <span className="sl-foot">
       <span>إجمالي المبيعات: <b>{egp(grossTotal)}</b></span>
+      <span>صافي الفواتير: <b>{egp(invoicesTotal)}</b></span>
+      <span>المرتجعات: <b>{egp(returnsTotal)}</b></span>
       <span>صافي المبيعات: <b className="is-pos">{egp(netTotal)}</b></span>
     </span>
   ) : null;
@@ -560,7 +568,9 @@ function SalesTab({ period, range, slots }: TabProps) {
   const periodCols = [
     { title: 'الفترة', dataIndex: 'period', key: 'period', ...textColumn(byPeriod, (r: any) => r.period) },
     { title: 'الإجمالي', dataIndex: 'gross', key: 'gross', ...numberColumn<any>((r) => r.gross), align: 'left' as const, render: egp },
-    { title: 'الصافي', dataIndex: 'net', key: 'net', ...numberColumn<any>((r) => r.net), align: 'left' as const, render: (v: string) => <strong>{egp(v)}</strong> },
+    { title: 'صافي الفواتير', dataIndex: 'invoices', key: 'invoices', ...numberColumn<any>((r) => r.invoices), align: 'left' as const, render: egp },
+    { title: 'المرتجعات', dataIndex: 'returns', key: 'returns', ...numberColumn<any>((r) => r.returns), align: 'left' as const, render: egp },
+    { title: 'صافي المبيعات', dataIndex: 'net', key: 'net', ...numberColumn<any>((r) => r.net), align: 'left' as const, render: (v: string) => <strong>{egp(v)}</strong> },
   ];
 
   const detailCols = [

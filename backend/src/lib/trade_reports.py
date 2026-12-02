@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import Date, cast, func, select
 from sqlalchemy.orm import Session
 
 from src.core.money import ZERO, to_money, to_qty
@@ -66,14 +66,43 @@ def _names(db: Session) -> tuple[dict, dict, dict, dict, dict]:
     return items, item_cats, customers, suppliers, warehouses
 
 
+def _window(stmt, day, date_from, date_to):
+    if date_from:
+        stmt = stmt.where(day >= _as_date(date_from))
+    if date_to:
+        stmt = stmt.where(day <= _as_date(date_to))
+    return stmt
+
+
+def _spread_to_doc_net(rows: list[dict]) -> None:
+    by_doc: dict[int, list[dict]] = {}
+    for r in rows:
+        by_doc.setdefault(r["doc_id"], []).append(r)
+    for lines in by_doc.values():
+        target = lines[0]["doc_net"]
+        raw = sum((r["amount"] for r in lines), ZERO)
+        if raw == target:
+            continue
+        if raw == ZERO:
+            lines[-1]["amount"] = target
+            continue
+        left = target
+        for r in lines[:-1]:
+            r["amount"] = to_money(r["amount"] * target / raw)
+            left -= r["amount"]
+        lines[-1]["amount"] = to_money(left)
+
+
 def _collect(db: Session, doc_type: str, date_from, date_to, party_id, item_id, warehouse_id,
              branch_id=None, statement: str | None = None):
     rows: list[dict] = []
 
     if doc_type == "sale":
         pairs = db.execute(
-            select(SalesInvoiceLine, SalesInvoice)
-            .join(SalesInvoice, SalesInvoice.id == SalesInvoiceLine.invoice_id)
+            _window(select(SalesInvoiceLine, SalesInvoice)
+                    .join(SalesInvoice, SalesInvoice.id == SalesInvoiceLine.invoice_id),
+                    func.coalesce(SalesInvoice.invoice_date,
+                                  cast(SalesInvoice.created_at, Date)), date_from, date_to)
             .order_by(SalesInvoice.id)
         ).all()
         for ln, doc in pairs:
@@ -93,8 +122,11 @@ def _collect(db: Session, doc_type: str, date_from, date_to, party_id, item_id, 
 
     elif doc_type == "sale_return":
         pairs = db.execute(
-            select(SalesReturnLine, SalesReturn)
-            .join(SalesReturn, SalesReturn.id == SalesReturnLine.return_id)
+            _window(select(SalesReturnLine, SalesReturn)
+                    .join(SalesReturn, SalesReturn.id == SalesReturnLine.return_id)
+                    .where(SalesReturn.reversed_at.is_(None)),
+                    func.coalesce(SalesReturn.return_date,
+                                  cast(SalesReturn.created_at, Date)), date_from, date_to)
             .order_by(SalesReturn.id)
         ).all()
         for ln, doc in pairs:
@@ -160,6 +192,9 @@ def _collect(db: Session, doc_type: str, date_from, date_to, party_id, item_id, 
             })
     else:
         raise TradeReportError(f"Unknown document type '{doc_type}'.")
+
+    if doc_type in ("sale", "sale_return"):
+        _spread_to_doc_net(rows)
 
     wanted = report_statement.needle(statement)
     kept = [

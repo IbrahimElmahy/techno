@@ -361,36 +361,69 @@ def stagnant_stock(db: Session, *, days: int = 90, warehouse_id: int | None = No
 
 def sales(db: Session, *, date_from=None, date_to=None, period="month",
           branch_id: int | None = None, statement: str | None = None) -> dict:
+    from sqlalchemy import or_
+
+    from src.api.sales import _statement_like
     from src.models.customer import Customer
+    from src.models.sales import SalesReturn
+
+    inv_day = func.coalesce(SalesInvoice.invoice_date, cast(SalesInvoice.created_at, Date))
+    inv = (select(SalesInvoice.id, SalesInvoice.document_number, SalesInvoice.customer_id,
+                  Customer.name, SalesInvoice.statement1, SalesInvoice.statement2,
+                  SalesInvoice.statement3, SalesInvoice.gross, SalesInvoice.net, inv_day)
+           .outerjoin(Customer, Customer.id == SalesInvoice.customer_id)
+           .where(or_(SalesInvoice.is_bonus.is_(None), SalesInvoice.is_bonus.is_(False))))
+    ret_day = func.coalesce(SalesReturn.return_date, cast(SalesReturn.created_at, Date))
+    ret = (select(ret_day, SalesReturn.value)
+           .where(SalesReturn.customer_id.isnot(None), SalesReturn.reversed_at.is_(None)))
+    for model, day, q in ((SalesInvoice, inv_day, "inv"), (SalesReturn, ret_day, "ret")):
+        conds = []
+        if branch_id is not None:
+            conds.append(or_(model.branch_id == branch_id, model.branch_id.is_(None)))
+        if date_from is not None:
+            conds.append(day >= _as_date(date_from))
+        if date_to is not None:
+            conds.append(day <= _as_date(date_to))
+        if (c := _statement_like(model, statement)) is not None:
+            conds.append(c)
+        if q == "inv":
+            inv = inv.where(*conds)
+        else:
+            ret = ret.where(*conds)
 
     rows, buckets = [], {}
-    gross_total = net_total = ZERO
-    wanted = report_statement.needle(statement)
-    customers = dict(db.execute(select(Customer.id, Customer.name)).all())
-    stmt = select(SalesInvoice)
-    if branch_id is not None:
-        stmt = stmt.where((SalesInvoice.branch_id == branch_id)
-                          | (SalesInvoice.branch_id.is_(None)))
-    for inv in db.scalars(stmt.order_by(SalesInvoice.id)).all():
-        if not _in_range(inv.invoice_date or inv.created_at, date_from, date_to):
-            continue
-        if not report_statement.matches_obj(inv, wanted):
-            continue
-        gross_total += to_money(inv.gross)
-        net_total += to_money(inv.net)
-        rows.append({"id": inv.id, "document_number": inv.document_number,
-                     "customer_id": inv.customer_id,
-                     "customer_name": customers.get(inv.customer_id),
-                     "statement": report_statement.text_of(inv),
-                     "gross": str(to_money(inv.gross)), "net": str(to_money(inv.net)),
-                     "created_at": str(inv.invoice_date or inv.created_at)})
-        b = buckets.setdefault(bucket_key(inv.invoice_date or inv.created_at, period), {"gross": ZERO, "net": ZERO})
-        b["gross"] += to_money(inv.gross)
-        b["net"] += to_money(inv.net)
+    gross_total = invoices_total = returns_total = ZERO
+
+    def bucket(day):
+        return buckets.setdefault(bucket_key(day, period),
+                                  {"gross": ZERO, "invoices": ZERO, "returns": ZERO})
+
+    for (iid, number, cid, cname, s1, s2, s3, gross, net, day) in db.execute(inv).all():
+        gross, net = to_money(gross), to_money(net)
+        gross_total += gross
+        invoices_total += net
+        parts = [str(s).strip() for s in (s1, s2, s3) if s and str(s).strip()]
+        rows.append({"id": iid, "document_number": number, "customer_id": cid,
+                     "customer_name": cname,
+                     "statement": report_statement.JOINER.join(parts) or None,
+                     "gross": str(gross), "net": str(net), "created_at": str(day)})
+        b = bucket(day)
+        b["gross"] += gross
+        b["invoices"] += net
+    for day, value in db.execute(ret).all():
+        value = to_money(value)
+        returns_total += value
+        bucket(day)["returns"] += value
     rows.sort(key=lambda r: (r["created_at"], r["id"]), reverse=True)
     return {
-        "rows": rows, "gross_total": str(to_money(gross_total)), "net_total": str(to_money(net_total)),
-        "by_period": [{"period": k, "gross": str(to_money(v["gross"])), "net": str(to_money(v["net"]))}
+        "rows": rows, "gross_total": str(to_money(gross_total)),
+        "invoices_total": str(to_money(invoices_total)),
+        "returns_total": str(to_money(returns_total)),
+        "net_total": str(to_money(invoices_total - returns_total)),
+        "by_period": [{"period": k, "gross": str(to_money(v["gross"])),
+                       "invoices": str(to_money(v["invoices"])),
+                       "returns": str(to_money(v["returns"])),
+                       "net": str(to_money(v["invoices"] - v["returns"]))}
                       for k, v in sorted(buckets.items(), reverse=True)],
     }
 
