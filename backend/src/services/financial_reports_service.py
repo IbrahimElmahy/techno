@@ -359,6 +359,9 @@ def _tree_nodes(db: Session, totals: dict[int, Decimal], natures: set) -> list[d
         while cur.parent_id and cur.parent_id not in seen and cur.parent_id in accounts:
             seen.add(cur.parent_id)
             parent_acc = accounts[cur.parent_id]
+            parent_nature = effective_nature(parent_acc)
+            if parent_nature is not None and parent_nature not in natures:
+                break
             parent = node(parent_acc)
             parent["amount"] += amount
             parent["_kids"][child["account_id"]] = child

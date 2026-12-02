@@ -154,7 +154,9 @@ def create_account(
             raise ChartError("الحساب الرئيسي غير موجود.")
         if parent.is_postable:
             raise ChartError("يجب أن يكون الحساب الرئيسي مجموعة لا حساباً يقبل الترحيل.")
-        if not code.startswith(parent.code + "."):
+        numeric = ((parent.code or "").isdigit() and code.isdigit()
+                   and code.startswith(parent.code) and len(code) > len(parent.code))
+        if not numeric and not code.startswith(parent.code + "."):
             raise ChartError(
                 f"يجب أن يبدأ كود الحساب الفرعي «{code}» بكود الرئيسي «{parent.code}»."
             )
@@ -284,7 +286,10 @@ def bulk_balances(db: Session) -> dict[int, Decimal]:
     for a_id in sorted(depth, key=lambda x: -depth[x]):
         pid = parent.get(a_id)
         if pid is not None:
-            out[pid] = out.get(pid, ZERO) + out.get(a_id, ZERO)
+            amount = out.get(a_id, ZERO)
+            if side.get(pid) is not None and side.get(a_id) != side.get(pid):
+                amount = -amount
+            out[pid] = out.get(pid, ZERO) + amount
     return {k: to_money(v) for k, v in out.items()}
 
 

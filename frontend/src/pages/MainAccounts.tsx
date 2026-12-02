@@ -60,6 +60,28 @@ export default function MainAccounts() {
       .some((v) => normalizeAr(v).includes(q));
   });
 
+  const byCode = (a: ChartAccount, b: ChartAccount) =>
+    (a.code || '').localeCompare(b.code || '', 'en', { numeric: true });
+
+  const tree = React.useMemo(() => {
+    const nodes = new Map<number, any>();
+    rows.forEach((r) => nodes.set(r.id, { ...r, children: [] }));
+    const roots: any[] = [];
+    nodes.forEach((n) => {
+      const parent = n.parent_id != null ? nodes.get(n.parent_id) : undefined;
+      (parent ? parent.children : roots).push(n);
+    });
+    const tidy = (list: any[]) => {
+      list.sort(byCode);
+      list.forEach((n) => { if (n.children.length) tidy(n.children); else delete n.children; });
+      return list;
+    };
+    return tidy(roots);
+  }, [rows]);
+
+  const parentOptions = [...rows].sort(byCode)
+    .map((r) => ({ value: r.id, label: `${r.code || ''} ${r.name || ''}`.trim() }));
+
   const onCreate = async (v: any) => {
     try {
       await api.post('/api/v1/accounts', {
@@ -119,7 +141,7 @@ export default function MainAccounts() {
       title: 'رقم',
       dataIndex: 'code',
       key: 'code',
-      width: 120,
+      width: 170,
       render: (c: string | null) => c ? <Tag color="blue">{c}</Tag> : '-',
     },
     {
@@ -198,6 +220,16 @@ export default function MainAccounts() {
 
   const formFields = (isCreate: boolean) => (
     <>
+      {isCreate && (
+        <Form.Item name="parent_id" label="الحساب الأب">
+          <Select allowClear showSearch placeholder="بدون حساب أب" options={parentOptions}
+            filterOption={searchFilter} filterSort={searchRank}
+            onChange={(id) => {
+              const parent = rows.find((r) => r.id === id);
+              if (parent?.nature) form.setFieldsValue({ nature: parent.nature });
+            }} />
+        </Form.Item>
+      )}
       <Row gutter={12}>
         <Col span={16}>
           <Form.Item name="name" label="الاسم"
@@ -269,7 +301,7 @@ export default function MainAccounts() {
         <Table
           {...kb.tableProps}
           className="sl-table"
-          dataSource={filtered}
+          dataSource={search.trim() ? filtered : tree}
           columns={tableCols.columns}
           rowKey="id"
           loading={loading}

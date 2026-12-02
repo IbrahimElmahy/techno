@@ -97,7 +97,7 @@ def default_accounts(db: Session) -> dict[str, Account]:
         db.flush()
     out: dict[str, Account] = {}
     for key, (acc_code, acc_name, acc_nature, side) in _DEFAULTS.items():
-        parent_code = "1.03" if acc_code.startswith("1.03") else "5"
+        parent_code = "1.03" if acc_code.startswith("1.03") else "3226"
         out[key] = _get_or_create_account(db, acc_code, acc_name, acc_nature, side, parent_code)
     return out
 
@@ -215,7 +215,7 @@ def impairment_account(db: Session, branch_id: int | None) -> Account:
     group = _group(db, branch_id, "A5M-48")
     if group is None:
         return _get_or_create_account(db, "5.005", IMPAIRMENT_ACCOUNT, AccountNature.expense,
-                                      Direction.debit, "5")
+                                      Direction.debit, "322")
     return _child(db, group, [IMPAIRMENT_ACCOUNT])
 
 
@@ -932,11 +932,11 @@ def dispose_asset(
         lines.append(LineInput(cash.id, Direction.debit, amount, statement=statement))
     if gain_loss > ZERO:
         gain = _get_or_create_account(db, "4.002", "أرباح بيع أصول ثابتة",
-                                      AccountNature.income, Direction.credit, "4")
+                                      AccountNature.income, Direction.credit, "412")
         lines.append(LineInput(gain.id, Direction.credit, gain_loss, statement=statement))
     elif gain_loss < ZERO:
         loss = _get_or_create_account(db, "5.004", "خسائر بيع أصول ثابتة",
-                                      AccountNature.expense, Direction.debit, "5")
+                                      AccountNature.expense, Direction.debit, "322")
         lines.append(LineInput(loss.id, Direction.debit, -gain_loss, statement=statement))
 
     entry = ledger_service.post_entry(
