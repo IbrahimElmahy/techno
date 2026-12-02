@@ -82,8 +82,20 @@ def analyse(
     def s(expr):
         return func.coalesce(func.sum(expr), 0)
 
-    buy_net = (func.coalesce(Item.purchase_price, 0)
-               * (100 - func.coalesce(Item.purchase_discount_pct, 0)) / 100)
+    from sqlalchemy import Integer, Numeric, column, values
+
+    from src.services import costing_service
+
+    card = (func.coalesce(Item.purchase_price, 0)
+            * (100 - func.coalesce(Item.purchase_discount_pct, 0)) / 100)
+    as_of = (date_to if isinstance(date_to, date)
+             else date.fromisoformat(str(date_to)[:10]) if date_to else date.today())
+    book = costing_service.cost_book(db, until=as_of)
+    known = [(iid, book.at(iid, as_of)) for iid in book.days]
+    known = [(iid, c) for iid, c in known if c is not None]
+    avg = (values(column("iid", Integer), column("c", Numeric(18, 6)), name="avg_cost")
+           .data(known or [(-1, 0)]))
+    buy_net = func.coalesce(avg.c.c, card)
     closing_cond = in_range if has_period else upto
 
     type_key = case(
@@ -120,6 +132,7 @@ def analyse(
 
     stmt = (select(*cols, *measures).select_from(m)
             .outerjoin(Item, Item.id == m.item_id)
+            .outerjoin(avg, avg.c.iid == m.item_id)
             .outerjoin(Warehouse, and_(m.location_kind == LocationKind.warehouse,
                                        Warehouse.id == m.location_id)))
     if not include_custody:

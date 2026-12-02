@@ -506,9 +506,14 @@ def stock_value(db: Session, *, warehouse_id: int | None = None,
     if warehouse_id is not None:
         stmt = stmt.where(StockMovement.location_id == warehouse_id)
 
+    from src.services import costing_service
+
     hundred = to_money(100)
     rows = []
-    for iid, wid, qty, d_in, d_out in db.execute(stmt).all():
+    found = db.execute(stmt).all()
+    book = costing_service.cost_book(db, item_ids={r[0] for r in found} or None)
+    today = date.today()
+    for iid, wid, qty, d_in, d_out in found:
         on_hand = to_qty(qty or 0)
         if on_hand <= to_qty(0):
             continue
@@ -522,7 +527,9 @@ def stock_value(db: Session, *, warehouse_id: int | None = None,
         sell = to_money(item.sale_price) if item.sale_price is not None else ZERO
         sale_disc = to_money(item.default_discount_pct) if item.default_discount_pct is not None else ZERO
         sell_net = to_money(sell * (hundred - sale_disc) / hundred)
-        purchase_value = to_money(on_hand * buy_net)
+        avg = book.at(iid, today)
+        unit_cost = to_money(avg) if avg is not None else buy_net
+        purchase_value = to_money(on_hand * unit_cost)
         sale_value = to_money(on_hand * sell)
         sale_net_value = to_money(on_hand * sell_net)
         profit = to_money(sale_net_value - purchase_value)
@@ -536,7 +543,8 @@ def stock_value(db: Session, *, warehouse_id: int | None = None,
             "min_stock": str(to_qty(item.min_stock)) if item.min_stock is not None else None,
             "max_stock": str(to_qty(item.max_stock)) if item.max_stock is not None else None,
             "purchase_price": str(buy), "purchase_discount_pct": str(disc),
-            "purchase_net": str(buy_net), "purchase_value": str(purchase_value),
+            "purchase_net": str(buy_net), "avg_cost": str(unit_cost),
+            "purchase_value": str(purchase_value),
             "sale_price": str(sell), "sale_discount_pct": str(sale_disc),
             "sale_net": str(sell_net), "sale_value": str(sale_value),
             "sale_net_value": str(sale_net_value), "profit": str(profit),

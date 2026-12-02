@@ -29,6 +29,7 @@ interface Row {
   purchase_price: string;
   purchase_discount_pct: string;
   purchase_net: string;
+  avg_cost: string;
   purchase_value: string;
   sale_price: string;
   sale_discount_pct: string;
@@ -47,7 +48,7 @@ interface Row {
   active: boolean;
 }
 
-const PURCHASE_KEYS = ['purchase_price', 'purchase_discount_pct', 'purchase_net', 'purchase_value'];
+const PURCHASE_KEYS = ['purchase_price', 'purchase_discount_pct', 'purchase_net', 'avg_cost', 'purchase_value'];
 const SALE_KEYS = ['sale_price', 'sale_discount_pct', 'sale_net', 'sale_value', 'sale_net_value'];
 const EXTRA_KEYS = ['commercial', 'semi_commercial', 'wholesale', 'semi_wholesale', 'consumer',
   'min_stock', 'max_stock', 'branch', 'active'];
@@ -115,7 +116,8 @@ export default function StockValue() {
     num('purchase_price', 'سعر الشراء'),
     num('purchase_discount_pct', 'خصم الشراء ٪', { render: pct, width: 110 }),
     num('purchase_net', 'صافي سعر الشراء'),
-    num('purchase_value', 'الإجمالي بسعر الشراء', { total: true, render: (v: string) => <b>{money(v)}</b> }),
+    num('avg_cost', 'متوسط التكلفة'),
+    num('purchase_value', 'الإجمالي بالتكلفة', { total: true, render: (v: string) => <b>{money(v)}</b> }),
     num('sale_price', 'سعر البيع'),
     num('sale_discount_pct', 'خصم البيع ٪', { render: pct, width: 110 }),
     num('sale_net', 'صافي سعر البيع'),
@@ -138,7 +140,7 @@ export default function StockValue() {
     : columns.filter((c: any) => ![...PURCHASE_KEYS, 'profit', 'margin_pct'].includes(c.key ?? c.dataIndex));
   const cols = useTableColumns(`stock-value-${basis}`, shownColumns as any, {
     defaultHidden: [...(basis === 'sale' ? PURCHASE_KEYS : SALE_KEYS), 'profit', 'margin_pct', ...EXTRA_KEYS],
-    export: { name: basis === 'sale' ? 'قيمة المخزون بسعر البيع' : 'قيمة المخزون بسعر الشراء', rows: filter.filtered },
+    export: { name: basis === 'sale' ? 'قيمة المخزون بسعر البيع' : 'قيمة المخزون بالتكلفة', rows: filter.filtered },
   });
 
   return (
@@ -147,7 +149,7 @@ export default function StockValue() {
       title="قيمة المخزون"
       tabs={[
         { key: 'sale', label: 'بسعر البيع' },
-        ...(canCost ? [{ key: 'purchase', label: 'بسعر الشراء' }] : []),
+        ...(canCost ? [{ key: 'purchase', label: 'بالتكلفة' }] : []),
       ]}
       activeTab={basis as any}
       onTabChange={(k) => setTab(k)}
@@ -170,7 +172,7 @@ export default function StockValue() {
       summary={(<>
         <ListStat label="عدد الأصناف" value={totals.count.toLocaleString(numeralsLocale())} />
         <ListStat label="إجمالي العدد" value={qty(totals.q)} />
-        <ListStat label={basis === 'sale' ? 'القيمة بسعر البيع' : 'القيمة بسعر الشراء'}
+        <ListStat label={basis === 'sale' ? 'القيمة بسعر البيع' : 'القيمة بالتكلفة'}
           value={money(totals.value)} tone="strong" />
         {totals.priced < totals.lines && (
           <ListStat label="سطور بدون سعر" value={(totals.lines - totals.priced).toLocaleString(numeralsLocale())} tone="warn" />
