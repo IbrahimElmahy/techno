@@ -59,7 +59,8 @@ NOT_DIFFERENCES = ("sales_invoice", "sales_return", "purchase_invoice", "purchas
 ADJ_SECTIONS = ("ga", "marketing", "other_income", "other_loss", "cost")
 
 
-DEFAULT_EXCLUDED_CATEGORIES = ["خدمة العملاء", "ادوات مكتبية", "كوبونات", "سياره جديده"]
+DEFAULT_EXCLUDED_CATEGORIES = ["خدمة العملاء", "ادوات مكتبية", "كوبونات", "سياره جديده",
+                               "مطبوعات و أوراق", "سيارات و قطع غيار"]
 
 DEFAULT_CONFIG: dict = {
     "sales": {
