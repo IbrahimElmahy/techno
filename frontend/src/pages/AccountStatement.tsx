@@ -235,9 +235,14 @@ export default function AccountStatement() {
   }, []);
 
   useEffect(() => {
-    api.get('/api/v1/items').then((r) => setItems(r.data || [])).catch(() => {});
     api.get('/api/v1/warehouses').then((r) => setWarehouses(r.data || [])).catch(() => {});
   }, []);
+
+  const wantItems = subject === 'item' || accountsReady;
+  useEffect(() => {
+    if (!wantItems) return;
+    api.get('/api/v1/items').then((r) => setItems(r.data || [])).catch(() => {});
+  }, [wantItems]);
 
   const grouped = subject === 'account' && !accountId && !!mainKey;
 

@@ -298,7 +298,7 @@ def create_app() -> FastAPI:
 
         logging.getLogger("uvicorn.error").warning("startup schema sync skipped: %s", exc)
 
-    app.add_middleware(GZipMiddleware, minimum_size=1024)
+    app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
 
     _mount_frontend(app)
     return app
