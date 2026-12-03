@@ -34,9 +34,12 @@ export function searchFilter(input: string, option: any): boolean {
   return matchesWords(optionText(option), normalizeAr(input));
 }
 
+const TITLES: Record<string, string> = { استاذ: 'ا', الاستاذ: 'ا', مهندس: 'م', المهندس: 'م', دكتور: 'د' };
+
 export function matchesWords(text: string, needle: string): boolean {
   if (!needle) return true;
-  return needle.split(' ').every((w) => text.includes(w));
+  return needle.split(' ').every((w) => text.includes(w)
+    || (TITLES[w] !== undefined && ` ${text} `.replace(/[./]/g, ' ').includes(` ${TITLES[w]} `)));
 }
 
 export function matchRank(text: string, needle: string): 0 | 1 | 2 {

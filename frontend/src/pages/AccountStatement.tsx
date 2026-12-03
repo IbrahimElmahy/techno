@@ -201,7 +201,9 @@ export default function AccountStatement() {
   };
   const [accounts, setAccounts] = useState<any[]>([]);
   const [accountId, setAccountId] = useState<number | undefined>(u0.account);
-  const [mainKey, setMainKey] = useState<string | undefined>(u0.main);
+  const [mainPath, setMainPath] = useState<string[]>(u0.main ? u0.main.split('>') : []);
+  const mainKey: string | undefined = mainPath[mainPath.length - 1];
+  const setMainKey = (v: string | undefined) => setMainPath(v ? [v] : []);
   const [subject, setSubject] = useState<Subject>(u0.subject);
   const [items, setItems] = useState<any[]>([]);
   const [itemId, setItemId] = useState<number | undefined>(u0.item);
@@ -378,8 +380,31 @@ export default function AccountStatement() {
   const rootsOf = (key: string): { roots: number[]; group?: string } => {
     if (key.startsWith('nm:')) return mainGroups.get(key.slice(3)) ?? { roots: [] };
     if (key.startsWith('grp:')) return { roots: [], group: key.slice(4) };
-    if (key.startsWith('ids:')) return { roots: key.slice(4).split(',').map(Number).filter(Boolean) };
+    if (key.startsWith('ids:') || key.startsWith('set:')) {
+      return { roots: key.slice(4).split(',').map(Number).filter(Boolean) };
+    }
     return { roots: [Number(key.slice(4))] };
+  };
+
+  const childLevel = (key: string | undefined) => {
+    if (!key) return [];
+    const parents = new Set(rootsOf(key).roots);
+    const kids = accounts.filter((a: any) => a.is_postable === false && parents.has(a.parent_id));
+    const count = new Map<string, number>();
+    kids.forEach((a: any) => count.set(a.name, (count.get(a.name) ?? 0) + 1));
+    return kids.map((a: any) => {
+      const dup = (count.get(a.name) ?? 0) > 1;
+      const label = dup && branchOfCode(a.code) ? `${a.name} — ${branchOfCode(a.code)}` : a.name;
+      return { value: `set:${a.id}`, label, search: a.code || '', code: a.code || '', title: label };
+    }).sort((x: any, y: any) => compareArabic(x.label, y.label));
+  };
+  const level2Options = useMemo(() => childLevel(mainPath[0]),
+    [accounts, mainPath[0], mainGroups]); // eslint-disable-line react-hooks/exhaustive-deps
+  const level3Options = useMemo(() => childLevel(mainPath[1]),
+    [accounts, mainPath[1], mainGroups]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pickLevel = (depth: number, v: string | undefined) => {
+    setMainPath([...mainPath.slice(0, depth), ...(v ? [v] : [])]);
+    setAccountId(undefined);
   };
 
   const visibleAccounts = useMemo(() => {
@@ -398,7 +423,9 @@ export default function AccountStatement() {
     };
     return accounts.filter(inTree);
   }, [accounts, mainKey, mainGroups]); // eslint-disable-line react-hooks/exhaustive-deps
-  const activeOf = useActiveIds(range);
+  const balanceRange = useMemo(() => (range?.[1] ? [null, range[1]] as [Dayjs | null, Dayjs | null] : null),
+    [range]);
+  const activeOf = useActiveIds(balanceRange);
   const subOptions = useMemo(() => {
     const base = activeOf('accounts', visibleAccounts, (a: any) => a.id, accountId).map(accountOption);
     const count = new Map<string, number>();
@@ -422,9 +449,15 @@ export default function AccountStatement() {
       return;
     }
     const byId = new Map<number, any>(accounts.map((a: any) => [a.id, a]));
-    let cur: any = chosen;
-    for (let hops = 0; cur?.parent_id && hops < 12; hops += 1) cur = byId.get(cur.parent_id);
-    if (cur && cur.id !== chosen.id) setMainKey(`nm:${(cur.name || cur.owner_name || `#${cur.id}`).trim()}`);
+    const chain: any[] = [];
+    let cur: any = chosen.parent_id ? byId.get(chosen.parent_id) : null;
+    for (let hops = 0; cur && hops < 12; hops += 1) {
+      chain.unshift(cur);
+      cur = cur.parent_id ? byId.get(cur.parent_id) : null;
+    }
+    if (!chain.length) return;
+    const top = `nm:${(chain[0].name || chain[0].owner_name || `#${chain[0].id}`).trim()}`;
+    setMainPath([top, ...chain.slice(1, 3).map((a: any) => `set:${a.id}`)]);
   }, [accountId, accounts, mainKey]);
 
   const lines: StatementLine[] = statement?.lines ?? [];
@@ -486,7 +519,7 @@ export default function AccountStatement() {
     const p = new URLSearchParams();
     if (subject === 'item') p.set('subject', 'item');
     if (accountId) p.set('account', String(accountId));
-    if (mainKey) p.set('main', mainKey);
+    if (mainPath.length) p.set('main', mainPath.join('>'));
     if (itemId) p.set('item', String(itemId));
     if (warehouseId) p.set('wh', String(warehouseId));
     if (range?.[0]) p.set('from', range[0].format('YYYY-MM-DD'));
@@ -1237,12 +1270,30 @@ export default function AccountStatement() {
             options={warehouses.map((w: any) => ({ value: w.id, label: w.name })).sort(abc)} filterOption={searchFilter} filterSort={searchRank}/>
         </>) : (<>
           <Select
-            className="sl-f-account"
+            className="sl-f-level"
             showSearch allowClear
-            placeholder="الحساب الرئيسي" value={mainKey}
-            onChange={(v) => { setMainKey(v); setAccountId(undefined); }}
+            placeholder="المجموعة" value={accounts.length ? mainPath[0] : undefined}
+            onChange={(v) => pickLevel(0, v)}
             popupMatchSelectWidth={false} popupClassName="sl-account-popup" optionRender={renderAccountOption}
             options={mainOptions} filterOption={searchFilter} filterSort={searchRank}/>
+          {level2Options.length > 0 && (
+            <Select
+              className="sl-f-level"
+              showSearch allowClear
+              placeholder="الحساب الرئيسي" value={accounts.length ? mainPath[1] : undefined}
+              onChange={(v) => pickLevel(1, v)}
+              popupMatchSelectWidth={false} popupClassName="sl-account-popup" optionRender={renderAccountOption}
+              options={level2Options} filterOption={searchFilter} filterSort={searchRank}/>
+          )}
+          {mainPath[1] && level3Options.length > 0 && (
+            <Select
+              className="sl-f-level"
+              showSearch allowClear
+              placeholder="الحساب العام" value={accounts.length ? mainPath[2] : undefined}
+              onChange={(v) => pickLevel(2, v)}
+              popupMatchSelectWidth={false} popupClassName="sl-account-popup" optionRender={renderAccountOption}
+              options={level3Options} filterOption={searchFilter} filterSort={searchRank}/>
+          )}
           <Select
             className="sl-f-account"
             showSearch
