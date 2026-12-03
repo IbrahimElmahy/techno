@@ -21,6 +21,7 @@ PARENT = {
     4505: 3818,
 }
 ROUNDING = {2: 4506, 1: 3808}
+ENTRY_BRANCH = {36784: 1}
 
 
 def run(execute: bool) -> None:
@@ -34,6 +35,12 @@ def run(execute: bool) -> None:
             acc, head = db.get(Account, acc_id), db.get(Account, parent)
             print(f"«{acc.name}» تحت {head.code} «{head.name}» (فرع {head.branch_id})")
             acc.parent_id = parent
+        for entry_id, branch in ENTRY_BRANCH.items():
+            for entry in db.scalars(select(LedgerEntry).where(
+                    (LedgerEntry.id == entry_id) | (LedgerEntry.reverses_entry_id == entry_id))):
+                if entry.branch_id is None:
+                    print(f"القيد {entry.id} ({entry.entry_type}) ← فرع {branch}")
+                    entry.branch_id = branch
         moved = skipped = 0
         for line, entry in db.execute(
             select(LedgerLine, LedgerEntry).join(LedgerEntry, LedgerEntry.id == LedgerLine.entry_id)
