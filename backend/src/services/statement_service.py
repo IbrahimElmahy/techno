@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import Date, cast, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from src.lib import entry_text
@@ -296,6 +296,7 @@ def _cash_on_invoices(
     split: dict[int, tuple[Decimal, Decimal, str, Direction]] = {}
     whole: list[_WholeCash] = []
     touched = {line.entry_id for line in rows}
+    when_sql = func.coalesce(LedgerEntry.entry_date, cast(LedgerEntry.created_at, Date))
     for kind in (_sales_cash(db, ids), _purchase_cash(db, ids)):
         if kind is None:
             continue
@@ -332,7 +333,8 @@ def _cash_on_invoices(
             .join(LedgerEntry, LedgerEntry.id == model.ledger_entry_id)
             .where(kind.party_col.in_(kind.party_ids),
                    model.cash_amount > 0, model.credit_amount == 0,
-                   ledger_service.is_posted_sql())
+                   ledger_service.is_posted_sql(),
+                   when_sql >= (date_from or date.min), when_sql <= (date_to or date.max))
         ).all():
             if kind.skip(inv) or entry.id in touched:
                 continue
@@ -391,12 +393,16 @@ def account_statement(
     if account is None:
         raise StatementError("الحساب غير موجود.")
 
-    rows = db.scalars(
-        select(LedgerLine)
-        .options(selectinload(LedgerLine.entry))
-        .join(LedgerEntry, LedgerEntry.id == LedgerLine.entry_id)
-        .where(LedgerLine.account_id.in_(ids), ledger_service.is_posted_sql())
-    ).all()
+    when_sql = func.coalesce(LedgerEntry.entry_date, cast(LedgerEntry.created_at, Date))
+    query = (select(LedgerLine)
+             .options(selectinload(LedgerLine.entry))
+             .join(LedgerEntry, LedgerEntry.id == LedgerLine.entry_id)
+             .where(LedgerLine.account_id.in_(ids), ledger_service.is_posted_sql()))
+    if date_from is not None:
+        query = query.where(when_sql >= date_from)
+    if date_to is not None:
+        query = query.where(when_sql <= date_to)
+    rows = db.scalars(query).all()
 
     cost_centers = {c.id: c.name for c in db.scalars(select(CostCenter)).all()}
     from src.services import chart_service
@@ -409,11 +415,6 @@ def account_statement(
     reps = {u.id: (u.full_name or u.username)
             for u in db.scalars(select(User)).all()}
 
-    def signed(line: LedgerLine) -> Decimal:
-        amount = to_money(line.amount)
-        own = side or accounts[line.account_id].normal_side
-        return amount if line.direction == own else -amount
-
     dated = sorted(
         ((_effective_date(line.entry), line) for line in rows),
         key=lambda pair: (pair[0], pair[1].entry_id, pair[1].id),
@@ -421,16 +422,20 @@ def account_statement(
 
     opening = ZERO
     openings: dict[int, Decimal] = {}
-    window: list[tuple[date, LedgerLine]] = []
-    for when, line in dated:
-        if date_from is not None and when < date_from:
-            moved = signed(line)
+    if date_from is not None:
+        for aid, direction, total in db.execute(
+            select(LedgerLine.account_id, LedgerLine.direction, func.sum(LedgerLine.amount))
+            .join(LedgerEntry, LedgerEntry.id == LedgerLine.entry_id)
+            .where(LedgerLine.account_id.in_(ids), ledger_service.is_posted_sql(),
+                   when_sql < date_from)
+            .group_by(LedgerLine.account_id, LedgerLine.direction)
+        ).all():
+            amount = to_money(total or 0)
+            own = side or accounts[aid].normal_side
+            moved = amount if direction == own else -amount
             opening += moved
-            openings[line.account_id] = openings.get(line.account_id, ZERO) + moved
-            continue
-        if date_to is not None and when > date_to:
-            continue
-        window.append((when, line))
+            openings[aid] = openings.get(aid, ZERO) + moved
+    window: list[tuple[date, LedgerLine]] = list(dated)
 
     balance = to_money(opening)
     total_debit = total_credit = ZERO
