@@ -438,9 +438,17 @@ def card(db: Session, employee: Employee) -> dict:
             "gross": str(to_money(_d(line.basic) + _d(line.allowances))), "net": str(line.net),
             "insurance": str(line.insurance_employee), "paid": bool(line.paid),
         })
+    from src.models.ledger import Account
+
+    salary_accounts = db.scalars(select(Account).where(
+        Account.is_salary.is_(True), Account.is_postable.is_(True), Account.active.is_(True),
+        Account.branch_id == employee.branch_id).order_by(Account.code)).all()         if employee.branch_id else []
     return {
         "employee": {"id": employee.id, "code": employee.code, "name": employee.name,
                      "branch_id": employee.branch_id, "linked_user": employee.user_id is not None},
+        "salary_account_id": payroll_service.salary_account_id(db, employee, employee.branch_id),
+        "salary_accounts": [{"id": a.id, "name": a.name, "code": a.code}
+                            for a in salary_accounts],
         "current": {
             "effective_from": str(current.effective_from) if current else None,
             "basic": str(current.basic) if current else "0",
@@ -476,7 +484,15 @@ def _component_for(db: Session, name: str, kind: ComponentKind, actor_user_id: i
 def save_card(
     db: Session, *, employee: Employee, effective_from: date, basic, items: list[dict],
     insurance, rules: list[dict], actor_user_id: int, notes: str | None = None,
+    salary_account_id: int | None = None,
 ) -> dict:
+    if salary_account_id is not None:
+        from src.models.ledger import Account
+
+        acc = db.get(Account, salary_account_id)
+        if acc is None or not acc.is_salary or acc.branch_id != employee.branch_id:
+            raise SalaryError("حساب المرتب غير صالح لفرع الموظف.")
+        employee.salary_account_id = acc.id
     value = to_money(_d(basic))
     if value < 0:
         raise SalaryError("لا يمكن أن يكون الأساسي سالباً.")
@@ -1056,7 +1072,6 @@ def pay(db: Session, *, run_id: int, actor_user_id: int, treasury_id: int | None
     total = to_money(sum((_d(x.net) for x in lines), ZERO))
     if total <= ZERO:
         raise SalaryError("لا يوجد صافٍ مستحق للصرف.")
-    acc = payroll_service.accounts(db)
     cash_account_id, _ = payroll_service._cash_side(db, treasury_id, run.branch_id)
     label = f"صرف مرتبات {run.year}-{run.month:02d}"
     if len(lines) == 1:
@@ -1065,7 +1080,8 @@ def pay(db: Session, *, run_id: int, actor_user_id: int, treasury_id: int | None
     entry = ledger_service.post_entry(
         db, entry_type="payroll_payment", actor_user_id=actor_user_id,
         entry_date=pay_date or date.today(), branch_id=run.branch_id, description=label,
-        lines=[LineInput(acc["salaries_payable"].id, Direction.debit, total, statement=label),
+        lines=[LineInput(payroll_service.wages_payable(db, run.branch_id).id, Direction.debit,
+                         total, statement=label),
                LineInput(cash_account_id, Direction.credit, total, statement=label)],
     )
     for line in lines:

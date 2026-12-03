@@ -1111,6 +1111,7 @@ function SalaryCard({ employeeId, period, onClose, onSaved }: {
   const [basic, setBasic] = useState<number | undefined>();
   const [items, setItems] = useState<Item[]>([]);
   const [insurance, setInsurance] = useState<number | undefined>();
+  const [salaryAccount, setSalaryAccount] = useState<number | undefined>();
   const [rules, setRules] = useState<Rule[]>([]);
   const [preview, setPreview] = useState<any[] | null>(null);
   const [saving, setSaving] = useState(false);
@@ -1122,6 +1123,8 @@ function SalaryCard({ employeeId, period, onClose, onSaved }: {
     setBasic(c.current.basic !== null ? Number(c.current.basic) : undefined);
     setItems((c.current.items || []).map((i: any) => ({ name: i.name, kind: i.kind, amount: Number(i.amount) })));
     setInsurance(Number(c.insurance || 0) || undefined);
+    setSalaryAccount((c.salary_accounts || []).some((a: any) => a.id === c.salary_account_id)
+      ? c.salary_account_id : undefined);
     setRules((c.rules || []).map((r: any) => ({
       basis: r.basis, pct: Number(r.pct),
       white_pct: r.white_pct !== null && r.white_pct !== undefined ? Number(r.white_pct) : null,
@@ -1161,6 +1164,7 @@ function SalaryCard({ employeeId, period, onClose, onSaved }: {
         effective_from: from.format('YYYY-MM-DD'), basic: String(basic),
         items: items.filter((i) => i.name.trim()).map((i) => ({ ...i, amount: String(i.amount ?? 0) })),
         insurance: String(insurance ?? 0),
+        salary_account_id: salaryAccount ?? null,
         rules: rules.filter((r) => Number(r.pct) > 0 || Number(r.white_pct) > 0
           || (r.basis === 'care' && (Number(r.inspection_rate) > 0 || Number(r.plumber_rate) > 0))).map((r) => ({
           basis: r.basis, pct: String(r.pct || 0),
@@ -1212,6 +1216,11 @@ function SalaryCard({ employeeId, period, onClose, onSaved }: {
           <Col xs={12} md={6}>
             <div style={{ marginBottom: 4 }}>التأمينات الشهرية</div>
             <InputNumber style={{ width: '100%' }} min={0} value={insurance} onChange={(v) => setInsurance(v ?? undefined)} />
+          </Col>
+          <Col xs={12} md={6}>
+            <div style={{ marginBottom: 4 }}>حساب المرتب</div>
+            <Select style={{ width: '100%' }} value={salaryAccount} onChange={setSalaryAccount}
+              options={(card.salary_accounts || []).map((a: any) => ({ value: a.id, label: a.name }))} />
           </Col>
         </Row>
 

@@ -48,6 +48,8 @@ class Employee(Base):
     user_id: Mapped[int | None] = mapped_column(ForeignKey("user.id"), nullable=True, unique=True)
     receivable_account_id: Mapped[int | None] = mapped_column(
         ForeignKey("account.id"), nullable=True)
+    salary_account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("account.id"), nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(

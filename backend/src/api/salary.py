@@ -135,6 +135,7 @@ class CardIn(BaseModel):
     insurance: float | str | None = None
     rules: list[RuleIn] = []
     notes: str | None = None
+    salary_account_id: int | None = None
 
 
 @router.put("/employees/{employee_id}")
@@ -150,7 +151,7 @@ def save_card(
             db, employee=emp, effective_from=body.effective_from, basic=body.basic,
             items=[i.model_dump() for i in body.items], insurance=body.insurance,
             rules=[r.model_dump() for r in body.rules], notes=body.notes,
-            actor_user_id=current.id)
+            salary_account_id=body.salary_account_id, actor_user_id=current.id)
     except SalaryError as exc:
         _raise(exc)
     db.commit()

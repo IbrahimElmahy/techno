@@ -67,6 +67,49 @@ def accounts(db: Session) -> dict:
     return {key: _account(db, *spec) for key, spec in _ACCOUNTS.items()}
 
 
+WAGES_NAME = "أجور مستحقة"
+CREDITORS_NAME = "دائنون متنوعون"
+
+
+def wages_payable(db: Session, branch_id: int | None):
+    from src.models.ledger import Account, AccountType
+
+    head = db.scalar(select(Account).where(
+        Account.name == CREDITORS_NAME, Account.branch_id == branch_id,
+        Account.is_postable.is_(False)).order_by(Account.id)) if branch_id else None
+    if head is None:
+        return accounts(db)["salaries_payable"]
+    code = f"{head.code}-01"
+    acc = db.scalar(select(Account).where(Account.code == code))
+    if acc is not None:
+        return acc
+    acc = Account(
+        account_type=AccountType.user_defined, normal_side=Direction.credit, code=code,
+        name=WAGES_NAME, nature=AccountNature.liability, is_postable=True, is_system=True,
+        parent_id=head.id, branch_id=branch_id,
+    )
+    db.add(acc)
+    db.flush()
+    return acc
+
+
+def salary_account_id(db: Session, employee: Employee | None, branch_id: int | None) -> int:
+    from src.models.ledger import Account
+
+    if employee is not None and employee.salary_account_id:
+        return employee.salary_account_id
+    found = db.scalar(select(Account.id).where(
+        Account.is_salary.is_(True), Account.is_postable.is_(True), Account.active.is_(True),
+        Account.branch_id == branch_id).order_by(Account.id)) if branch_id else None
+    return found or accounts(db)["salary_expense"].id
+
+
+def expense_side(db: Session, account) -> int:
+    if account is None or not getattr(account, "is_salary", False):
+        return account.id
+    return wages_payable(db, account.branch_id).id
+
+
 def _period_end(year: int, month: int) -> date:
     return date(year, month, monthrange(year, month)[1])
 
@@ -98,15 +141,16 @@ def post_run(db: Session, *, run_id: int, actor_user_id: int) -> dict:
     period_end = _period_end(run.year, run.month)
     entry_lines: list[LineInput] = []
 
-    by_centre: dict[int | None, Decimal] = {}
+    by_centre: dict[tuple[int, int | None], Decimal] = {}
     for line in lines:
         earned = to_money(Decimal(str(line.gross)))
         if earned:
-            by_centre[line.cost_center_id] = to_money(
-                by_centre.get(line.cost_center_id, ZERO) + earned)
-    for centre, amount in by_centre.items():
+            key = (salary_account_id(db, db.get(Employee, line.employee_id), run.branch_id),
+                   line.cost_center_id)
+            by_centre[key] = to_money(by_centre.get(key, ZERO) + earned)
+    for (account_id, centre), amount in by_centre.items():
         entry_lines.append(LineInput(
-            acc["salary_expense"].id, Direction.debit, amount,
+            account_id, Direction.debit, amount,
             statement=f"مرتبات {run.year}-{run.month:02d}", cost_center_id=centre))
 
     def total(field: str) -> Decimal:
@@ -122,7 +166,7 @@ def post_run(db: Session, *, run_id: int, actor_user_id: int) -> dict:
         entry_lines.append(LineInput(acc["employer_insurance"].id, Direction.debit, employer,
                                      statement="حصة الشركة في التأمينات"))
     if net:
-        entry_lines.append(LineInput(acc["salaries_payable"].id, Direction.credit, net,
+        entry_lines.append(LineInput(wages_payable(db, run.branch_id).id, Direction.credit, net,
                                      statement="صافي المرتبات"))
     if employee_ins + employer:
         entry_lines.append(LineInput(acc["insurance_payable"].id, Direction.credit,
@@ -289,14 +333,13 @@ def pay_run(
     if total <= ZERO:
         raise PayrollError("لا يوجد صافٍ مستحق للصرف.")
 
-    acc = accounts(db)
     cash_account_id, _ = _cash_side(db, treasury_id, run.branch_id)
     entry = ledger_service.post_entry(
         db, entry_type="payroll_payment", actor_user_id=actor_user_id,
         entry_date=pay_date or date.today(), branch_id=run.branch_id,
         description=f"صرف مرتبات {run.year}-{run.month:02d}",
         lines=[
-            LineInput(acc["salaries_payable"].id, Direction.debit, total,
+            LineInput(wages_payable(db, run.branch_id).id, Direction.debit, total,
                       statement=f"صرف مرتبات {run.year}-{run.month:02d}"),
             LineInput(cash_account_id, Direction.credit, total,
                       statement=f"صرف مرتبات {run.year}-{run.month:02d}"),
