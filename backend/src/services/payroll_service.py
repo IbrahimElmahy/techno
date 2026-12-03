@@ -68,29 +68,65 @@ def accounts(db: Session) -> dict:
 
 
 WAGES_NAME = "أجور مستحقة"
+INSURANCE_NAME = "تأمينات اجتماعية مستحقة"
+EMPLOYER_INSURANCE_NAME = "حصة الشركة في التأمينات الاجتماعية"
 CREDITORS_NAME = "دائنون متنوعون"
 
 
-def wages_payable(db: Session, branch_id: int | None):
+def _branch_account(db: Session, head, suffix: str, name: str, nature: AccountNature,
+                    side: Direction):
     from src.models.ledger import Account, AccountType
 
-    head = db.scalar(select(Account).where(
-        Account.name == CREDITORS_NAME, Account.branch_id == branch_id,
-        Account.is_postable.is_(False)).order_by(Account.id)) if branch_id else None
-    if head is None:
-        return accounts(db)["salaries_payable"]
-    code = f"{head.code}-01"
+    code = f"{head.code}-{suffix}"
     acc = db.scalar(select(Account).where(Account.code == code))
     if acc is not None:
         return acc
     acc = Account(
-        account_type=AccountType.user_defined, normal_side=Direction.credit, code=code,
-        name=WAGES_NAME, nature=AccountNature.liability, is_postable=True, is_system=True,
-        parent_id=head.id, branch_id=branch_id,
+        account_type=AccountType.user_defined, normal_side=side, code=code, name=name,
+        nature=nature, is_postable=True, is_system=True, parent_id=head.id,
+        branch_id=head.branch_id,
     )
     db.add(acc)
     db.flush()
     return acc
+
+
+def _creditors_head(db: Session, branch_id: int | None):
+    from src.models.ledger import Account
+
+    if not branch_id:
+        return None
+    return db.scalar(select(Account).where(
+        Account.name == CREDITORS_NAME, Account.branch_id == branch_id,
+        Account.is_postable.is_(False)).order_by(Account.id))
+
+
+def wages_payable(db: Session, branch_id: int | None):
+    head = _creditors_head(db, branch_id)
+    if head is None:
+        return accounts(db)["salaries_payable"]
+    return _branch_account(db, head, "01", WAGES_NAME, AccountNature.liability, Direction.credit)
+
+
+def insurance_payable(db: Session, branch_id: int | None):
+    head = _creditors_head(db, branch_id)
+    if head is None:
+        return accounts(db)["insurance_payable"]
+    return _branch_account(db, head, "02", INSURANCE_NAME, AccountNature.liability,
+                           Direction.credit)
+
+
+def employer_insurance(db: Session, branch_id: int | None):
+    from src.models.ledger import Account
+
+    salary = db.scalar(select(Account).where(
+        Account.is_salary.is_(True), Account.is_postable.is_(True), Account.active.is_(True),
+        Account.branch_id == branch_id).order_by(Account.id)) if branch_id else None
+    head = db.get(Account, salary.parent_id) if salary is not None and salary.parent_id else None
+    if head is None or head.branch_id != branch_id:
+        return accounts(db)["employer_insurance"]
+    return _branch_account(db, head, "INS", EMPLOYER_INSURANCE_NAME, AccountNature.expense,
+                           Direction.debit)
 
 
 def salary_account_id(db: Session, employee: Employee | None, branch_id: int | None) -> int:
@@ -163,13 +199,14 @@ def post_run(db: Session, *, run_id: int, actor_user_id: int) -> dict:
     net = total("net")
 
     if employer:
-        entry_lines.append(LineInput(acc["employer_insurance"].id, Direction.debit, employer,
+        entry_lines.append(LineInput(employer_insurance(db, run.branch_id).id, Direction.debit,
+                                     employer,
                                      statement="حصة الشركة في التأمينات"))
     if net:
         entry_lines.append(LineInput(wages_payable(db, run.branch_id).id, Direction.credit, net,
                                      statement="صافي المرتبات"))
     if employee_ins + employer:
-        entry_lines.append(LineInput(acc["insurance_payable"].id, Direction.credit,
+        entry_lines.append(LineInput(insurance_payable(db, run.branch_id).id, Direction.credit,
                                      to_money(employee_ins + employer),
                                      statement="تأمينات مستحقة"))
     if penalties:
@@ -369,8 +406,7 @@ def remit(
     if value <= ZERO:
         raise PayrollError("يجب أن يكون المبلغ أكبر من صفر.")
 
-    acc = accounts(db)
-    liability = acc["insurance_payable"]
+    liability = insurance_payable(db, branch_id)
     cash_account_id, treasury_id = _cash_side(db, treasury_id, branch_id)
     label = "تأمينات اجتماعية"
 
@@ -415,14 +451,13 @@ def update_remittance(
     if row.ledger_entry_id:
         ledger_service.reverse_entry(db, original_id=row.ledger_entry_id,
                                      actor_user_id=actor_user_id)
-    acc = accounts(db)
     cash_account_id, treasury_id = _cash_side(db, treasury_id, row.branch_id)
     when = remit_date or row.remit_date
     entry = ledger_service.post_entry(
         db, entry_type="payroll_remittance", actor_user_id=actor_user_id,
         entry_date=when, branch_id=row.branch_id, description="سداد تأمينات اجتماعية",
         lines=[
-            LineInput(acc["insurance_payable"].id, Direction.debit, value,
+            LineInput(insurance_payable(db, row.branch_id).id, Direction.debit, value,
                       statement="سداد تأمينات اجتماعية"),
             LineInput(cash_account_id, Direction.credit, value,
                       statement="سداد تأمينات اجتماعية"),
