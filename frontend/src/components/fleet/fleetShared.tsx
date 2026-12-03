@@ -10,7 +10,7 @@ import { InputNumber } from '../NumberInput';
 import { useScreenShortcuts } from '../keyboard';
 import { useAuth } from '../AuthProvider';
 import {
-  ExpenseAccountField, TreasuryField, defaultTreasuryId, voucherMoney,
+  ExpenseAccountField, TreasuryField, defaultTreasuryId, expenseAccountsOf, voucherMoney,
 } from '../VoucherFields';
 import { searchFilter, searchRank } from '../../utils/arabicSort';
 import { money } from '../../utils/money';
@@ -187,7 +187,7 @@ export function ExpenseModal({ open, source, row, onClose, onDone }: {
 
   const loadAccounts = useCallback(() => {
     api.get<any[]>('/api/v1/accounts').then((r) => {
-      const exp = (r.data || []).filter((a) => a.nature === 'expense' && a.active !== false);
+      const exp = expenseAccountsOf(r.data || []).filter((a: any) => a.active !== false);
       setAccounts(exp.filter((a) => a.is_postable));
       setGroups(exp.filter((a) => !a.is_postable));
     }).catch(() => {});

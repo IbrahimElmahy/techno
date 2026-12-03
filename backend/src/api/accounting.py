@@ -376,6 +376,26 @@ def list_accounts(
             for a in accounts]
 
 
+@router.get("/accounts/stopped-employees", response_model=list[int])
+def stopped_employee_accounts(
+    _: CurrentUser = Depends(require_capability(CAP_ACCOUNTING_CHART_READ)),
+    db: Session = Depends(get_db),
+) -> list[int]:
+    def key(name: str | None, branch_id: int | None) -> tuple:
+        return " ".join((name or "").split()), branch_id
+
+    active = {key(n, b) for n, b in db.execute(
+        select(Employee.name, Employee.branch_id).where(Employee.active.is_(True))).all()}
+    stopped = {key(n, b) for n, b in db.execute(
+        select(Employee.name, Employee.branch_id).where(Employee.active.is_(False))).all()} - active
+    if not stopped:
+        return []
+    return [a_id for a_id, name, branch_id in db.execute(
+        select(Account.id, Account.name, Account.branch_id)
+        .where(Account.nature == AccountNature.expense, Account.is_postable.is_(True))).all()
+        if key(name, branch_id) in stopped]
+
+
 @router.post("/accounts", response_model=AccountOut, status_code=status.HTTP_201_CREATED)
 def create_account(
     body: AccountCreate,

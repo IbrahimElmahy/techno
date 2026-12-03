@@ -40,7 +40,7 @@ import { printDocument } from '../print/brand';
 import { useScreenShortcuts, useTableKeyboard } from '../components/keyboard';
 import VoucherDocument, { VoucherDoc, VOUCHER_TITLES, voucherFooter } from '../components/VoucherDocument';
 import { useLookup } from '../hooks/useLookup';
-import { defaultTreasuryId } from '../components/VoucherFields';
+import { defaultTreasuryId, expenseAccountsOf } from '../components/VoucherFields';
 import { TabModal } from '../components/TabModal';
 import DocumentAttachments, { AttachmentsButton } from '../components/DocumentAttachments';
 import DocumentHistoryButton from '../components/DocumentHistory';
@@ -296,9 +296,13 @@ const Vouchers: React.FC = () => {
   }, [treasuries]);
 
   const loadExpenseAccounts = useCallback(() => {
-    api.get<any[]>('/api/v1/accounts')
-      .then((r) => {
-        const expense = r.data.filter((a) => a.nature === 'expense');
+    Promise.all([
+      api.get<any[]>('/api/v1/accounts'),
+      api.get<number[]>('/api/v1/accounts/stopped-employees').catch(() => ({ data: [] as number[] })),
+    ])
+      .then(([r, s]) => {
+        const stopped = new Set(s.data || []);
+        const expense = expenseAccountsOf(r.data).filter((a) => !stopped.has(a.id));
         setAccountNames(Object.fromEntries(r.data.map((a) => [a.id, a.name])));
         setExpenseAccounts(expense.filter((a) => a.is_postable && a.active !== false));
         setExpenseGroups(expense.filter((a) => !a.is_postable && a.active !== false));
