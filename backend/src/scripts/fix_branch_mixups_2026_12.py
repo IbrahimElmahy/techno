@@ -6,6 +6,8 @@ from sqlalchemy import select
 
 from src.core.db import SessionLocal
 from src.models.ledger import Account, LedgerEntry, LedgerLine
+from src.models.purchasing import PurchaseInvoice
+from src.models.supplier import Supplier
 from src.services import audit_service, secure_hash_service
 
 ACTOR = 1
@@ -22,6 +24,8 @@ PARENT = {
 }
 ROUNDING = {2: 4506, 1: 3808}
 ENTRY_BRANCH = {36784: 1}
+SUPPLIER_BRANCH = {160: 3}
+CASH_SUPPLIER = {3: (1, 154)}
 
 
 def run(execute: bool) -> None:
@@ -41,6 +45,16 @@ def run(execute: bool) -> None:
                 if entry.branch_id is None:
                     print(f"القيد {entry.id} ({entry.entry_type}) ← فرع {branch}")
                     entry.branch_id = branch
+        for sup_id, branch in SUPPLIER_BRANCH.items():
+            sup = db.get(Supplier, sup_id)
+            if sup.branch_id != branch:
+                print(f"المورد «{sup.name}»: فرع {sup.branch_id} ← {branch}")
+                sup.branch_id = branch
+        for branch, (wrong, right) in CASH_SUPPLIER.items():
+            for inv in db.scalars(select(PurchaseInvoice).where(
+                    PurchaseInvoice.branch_id == branch, PurchaseInvoice.supplier_id == wrong)):
+                print(f"{inv.document_number}: المورد {wrong} ← {right}")
+                inv.supplier_id = right
         moved = skipped = 0
         for line, entry in db.execute(
             select(LedgerLine, LedgerEntry).join(LedgerEntry, LedgerEntry.id == LedgerLine.entry_id)
