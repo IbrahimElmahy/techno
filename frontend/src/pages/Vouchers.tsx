@@ -59,27 +59,25 @@ import {
 import { useLiveRefresh } from '../utils/live';
 import { repOptions } from '../utils/reps';
 
-const TreasuryMovementTab: React.FC<{ treasuries: any[]; treasuryId?: number; range: any }> = ({
-  treasuries, treasuryId, range,
+const TreasuryMovementTab: React.FC<{ accountId?: number; range: any }> = ({
+  accountId, range,
 }) => {
   const [statement, setStatement] = useState<any>(null);
   const [loading, setLoading] = useState(false);
 
-  const selected = treasuries.find((t) => t.id === treasuryId);
-
   useEffect(() => {
-    if (!selected?.account_id) { setStatement(null); return; }
+    if (!accountId) { setStatement(null); return; }
     setLoading(true);
     const params: any = {};
     if (range) {
       params.date_from = range[0].format('YYYY-MM-DD');
       params.date_to = range[1].format('YYYY-MM-DD');
     }
-    api.get(`/api/v1/accounts/${selected.account_id}/statement`, { params })
+    api.get(`/api/v1/accounts/${accountId}/statement`, { params })
       .then((r) => setStatement(r.data))
       .catch(() => setStatement(null))
       .finally(() => setLoading(false));
-  }, [treasuryId, range]);
+  }, [accountId, range]);
 
   const fmt = (v: any) => Number(v || 0).toLocaleString(numeralsLocale(),
     { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -976,9 +974,14 @@ const Vouchers: React.FC = () => {
       <Select
         className="sl-f-customer" placeholder="اختر الخزينة" showSearch
         value={tmTreasuryId} onChange={setTmTreasuryId}
-        options={sortByName(treasuries, (t) => t.name)
-          .map((t) => ({ value: t.id, label: `${t.name} (${money(t.balance)})` }))}
-        filterOption={searchFilter} filterSort={searchRank}
+        options={cashOptions.map((g) => ({
+          ...g,
+          options: g.options.map((o) => {
+            const b = cashBoxes.find((x) => x.account_id === o.value);
+            return { ...o, label: `${o.label} (${money(b?.balance)})` };
+          }),
+        }))}
+        filterOption={searchFilter}
       />
       <DateRangeFilter className="sl-f-dates" value={tmRange} onChange={(v) => setTmRange(v)} />
     </>);
@@ -1152,7 +1155,7 @@ const Vouchers: React.FC = () => {
       </>)}
     </>);
   } else if (tab === 'treasury-movement') {
-    body = <TreasuryMovementTab treasuries={treasuries} treasuryId={tmTreasuryId} range={tmRange} />;
+    body = <TreasuryMovementTab accountId={tmTreasuryId} range={tmRange} />;
   } else if (tab === 'cheques') {
     body = (
       <Table

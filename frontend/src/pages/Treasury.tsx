@@ -36,6 +36,7 @@ interface LedgerEntry {
   rep_id: number | null;
   branch_id: number | null;
   reverses_entry_id: number | null;
+  reversed?: boolean;
   lines: LedgerLine[];
 }
 
@@ -82,8 +83,13 @@ export default function Treasury() {
     },
   });
 
-  const entryTypeOptions = Array.from(new Set(entries.map((e) => e.entry_type).filter(Boolean)))
-    .map((t) => ({ value: t, label: t }));
+  const [entryTypes, setEntryTypes] = useState<string[]>([]);
+  const entryTypeOptions = entryTypes.map((t) => ({ value: t, label: entryTypeLabel(t) }));
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  useEffect(() => {
+    const h = setTimeout(() => setDebouncedQuery(filter.query.trim()), 400);
+    return () => clearTimeout(h);
+  }, [filter.query]);
 
   const [form] = Form.useForm();
   const [journalLines, setJournalLines] = useState<JournalLineInput[]>([
@@ -107,7 +113,17 @@ export default function Treasury() {
   const fetchEntries = async () => {
     setLoading(true);
     try {
-      const res = await api.get('/api/v1/ledger/entries');
+      const v = filter.values;
+      const rev = ([] as string[]).concat(v.reversal ?? []);
+      const res = await api.get('/api/v1/ledger/entries', {
+        params: {
+          q: debouncedQuery || undefined,
+          entry_type: v.entry_type?.length ? v.entry_type : undefined,
+          branch_id: v.branch_id?.length ? v.branch_id : undefined,
+          reversal: rev.length === 1 ? (rev[0] === 'reversal' ? 'reversal' : 'original') : undefined,
+        },
+        paramsSerializer: { indexes: null },
+      });
       setEntries(res.data);
     } catch (err) {
       console.error(err);
@@ -124,6 +140,7 @@ export default function Treasury() {
       ]);
       setAccounts(accRes.data);
       setBranches(branchRes.data);
+      api.get('/api/v1/ledger/entry-types').then((r) => setEntryTypes(r.data || [])).catch(() => {});
     } catch (err) {
       console.error(err);
     }
@@ -144,10 +161,13 @@ export default function Treasury() {
 
   useEffect(() => {
     fetchBalance();
-    fetchEntries();
     loadLookups();
     loadAccountNames();
   }, []);
+
+  useEffect(() => {
+    fetchEntries();
+  }, [debouncedQuery, filter.values]);
 
   const handleReverse = (record: LedgerEntry) => {
     showReversalConfirm({
@@ -300,8 +320,7 @@ export default function Treasury() {
       key: 'actions',
       render: (_: any, record: LedgerEntry) => (
         <Space size="middle">
-          {!record.reverses_entry_id &&
-            !entries.some((e) => e.reverses_entry_id === record.id) && (
+          {!record.reverses_entry_id && !record.reversed && (
               <Button
                 type="link"
                 danger

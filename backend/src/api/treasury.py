@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import String, cast, exists, select
+from sqlalchemy.orm import Session, aliased, selectinload
 
 from src.lib import entry_text
 from src.auth import branch_scope
@@ -71,11 +71,13 @@ class LedgerEntryOut(BaseModel):
     rep_id: int | None
     branch_id: int | None
     reverses_entry_id: int | None
+    reversed: bool = False
     lines: list[LineOut]
 
 
-def _entry_out(entry: LedgerEntry) -> LedgerEntryOut:
+def _entry_out(entry: LedgerEntry, reversed_ids: set[int] | None = None) -> LedgerEntryOut:
     return LedgerEntryOut(
+        reversed=entry.id in (reversed_ids or ()),
         id=entry.id,
         entry_type=entry.entry_type,
         description=entry_text.arabic(entry.description),
@@ -141,15 +143,55 @@ def post_ledger_entry(
 @router.get("/ledger/entries", response_model=list[LedgerEntryOut])
 def list_ledger_entries(
     account_id: int | None = None,
-    branch_id: int | None = None,
+    branch_id: list[int] | None = Query(default=None),
+    entry_type: list[str] | None = Query(default=None),
+    reversal: str | None = None,
+    q: str | None = None,
+    limit: int = Query(default=500, ge=1, le=5000),
     current: CurrentUser = Depends(require_capability(CAP_LEDGER_READ)),
     db: Session = Depends(get_db),
 ) -> list[LedgerEntryOut]:
+    from src.models.ledger import LedgerLine
+
     stmt = branch_scope.scope(select(LedgerEntry), LedgerEntry, current)
-    if branch_id is not None:
-        stmt = stmt.where(LedgerEntry.branch_id == branch_id)
-    entries = db.scalars(stmt.order_by(*newest_first(LedgerEntry, LedgerEntry.entry_date))).all()
-    return [_entry_out(e) for e in entries]
+    if branch_id:
+        real = [b for b in branch_id if b]
+        cond = LedgerEntry.branch_id.in_(real) if real else None
+        if 0 in branch_id:
+            cond = LedgerEntry.branch_id.is_(None) if cond is None else (
+                cond | LedgerEntry.branch_id.is_(None))
+        stmt = stmt.where(cond)
+    if entry_type:
+        stmt = stmt.where(LedgerEntry.entry_type.in_(entry_type))
+    if reversal == "reversal":
+        stmt = stmt.where(LedgerEntry.reverses_entry_id.is_not(None))
+    elif reversal == "original":
+        stmt = stmt.where(LedgerEntry.reverses_entry_id.is_(None))
+    if account_id is not None:
+        stmt = stmt.where(exists().where(LedgerLine.entry_id == LedgerEntry.id,
+                                         LedgerLine.account_id == account_id))
+    needle = (q or "").strip()
+    if needle:
+        stmt = stmt.where(LedgerEntry.description.ilike(f"%{needle}%")
+                          | (cast(LedgerEntry.id, String) == needle)
+                          | LedgerEntry.number.ilike(f"%{needle}%"))
+    entries = db.scalars(
+        stmt.options(selectinload(LedgerEntry.lines))
+        .order_by(*newest_first(LedgerEntry, LedgerEntry.entry_date)).limit(limit)).all()
+    ids = [e.id for e in entries]
+    rev = aliased(LedgerEntry)
+    reversed_ids = set(db.scalars(select(rev.reverses_entry_id).where(
+        rev.reverses_entry_id.in_(ids)))) if ids else set()
+    return [_entry_out(e, reversed_ids) for e in entries]
+
+
+@router.get("/ledger/entry-types", response_model=list[str])
+def list_entry_types(
+    current: CurrentUser = Depends(require_capability(CAP_LEDGER_READ)),
+    db: Session = Depends(get_db),
+) -> list[str]:
+    return list(db.scalars(select(LedgerEntry.entry_type).distinct().order_by(
+        LedgerEntry.entry_type)))
 
 
 @router.get("/ledger/accounts", response_model=list[AccountOut])
