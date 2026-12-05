@@ -78,14 +78,17 @@ _ACTIVE_SQL = {
 def active_ids(
     date_from: date | None = Query(default=None),
     date_to: date | None = Query(default=None),
+    kinds: str | None = Query(default=None),
     current: CurrentUser = Depends(require_capability(CAP_SALES_READ)),
     db: Session = Depends(get_db),
 ) -> dict:
+    wanted = {k.strip() for k in (kinds or "").split(",") if k.strip()} or set(_ACTIVE_SQL)
+    chosen = {k: q for k, q in _ACTIVE_SQL.items() if k in wanted}
     if date_from is None and date_to is None:
-        return {k: None for k in _ACTIVE_SQL}
+        return {k: None for k in chosen}
     params = {"f": date_from or date(1900, 1, 1), "t": date_to or date(2999, 12, 31)}
     return {k: sorted(x for (x,) in db.execute(text(q), params) if x is not None)
-            for k, q in _ACTIVE_SQL.items()}
+            for k, q in chosen.items()}
 
 
 @router.get("/production")

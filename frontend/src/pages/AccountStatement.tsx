@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { PAGE_SIZE } from '../utils/pagination';
-import { useActiveIds } from '../utils/activeIds';
+import { useActiveIds, type ActiveKind } from '../utils/activeIds';
 import ShareButton from '../components/ShareButton';
 import { searchFilter, searchRank, compareArabic } from '../utils/arabicSort';
 import {
@@ -179,6 +179,8 @@ const ownTextFirst = (l: StatementLine): boolean => !!l.doc_statement
   && (l.doc_kind === 'voucher' || l.doc_kind === 'expense_bill'
     || l.doc_kind === 'settlement_discount');
 
+const ACCOUNT_KINDS: ActiveKind[] = ['accounts'];
+
 export default function AccountStatement() {
   const [search, setSearch] = useSearchParams();
   const u0 = {
@@ -189,6 +191,7 @@ export default function AccountStatement() {
     wh: Number(search.get('wh')) || undefined as number | undefined,
     from: search.get('from'),
     to: search.get('to'),
+    noDates: search.get('nd') === '1',
     rep: search.get('rep') || undefined as string | undefined,
     types: (search.get('type') || '').split(',').filter(Boolean),
     q: search.get('q') || '',
@@ -210,7 +213,8 @@ export default function AccountStatement() {
   const [warehouses, setWarehouses] = useState<any[]>([]);
   const [warehouseId, setWarehouseId] = useState<number | undefined>(u0.wh);
   const [range, setRange] = useState<[Dayjs | null, Dayjs | null] | null>(
-    u0.from && u0.to ? [dayjs(u0.from), dayjs(u0.to)] : [dayjs().startOf('day'), dayjs().startOf('day')],
+    u0.from && u0.to ? [dayjs(u0.from), dayjs(u0.to)]
+      : u0.noDates ? null : [dayjs().startOf('day'), dayjs().startOf('day')],
   );
   const [expandedKeys, setExpandedKeys] = useState<readonly React.Key[]>([]);
   const [showStock, setShowStock] = useState(false);
@@ -425,9 +429,13 @@ export default function AccountStatement() {
     };
     return accounts.filter(inTree);
   }, [accounts, mainKey, mainGroups]); // eslint-disable-line react-hooks/exhaustive-deps
-  const balanceRange = useMemo(() => (range?.[1] ? [null, range[1]] as [Dayjs | null, Dayjs | null] : null),
-    [range]);
-  const activeOf = useActiveIds(balanceRange);
+  const balanceRange = useMemo(() => {
+    if (!range?.[1]) return null;
+    const today = dayjs();
+    const onlyToday = !!range[0] && range[0].isSame(today, 'day') && range[1].isSame(today, 'day');
+    return (onlyToday || !range[0] ? [null, range[1]] : range) as [Dayjs | null, Dayjs | null];
+  }, [range]);
+  const activeOf = useActiveIds(balanceRange, ACCOUNT_KINDS);
   const subOptions = useMemo(() => {
     const base = activeOf('accounts', visibleAccounts, (a: any) => a.id, accountId).map(accountOption);
     const count = new Map<string, number>();
@@ -531,6 +539,7 @@ export default function AccountStatement() {
     if (warehouseId) p.set('wh', String(warehouseId));
     if (range?.[0]) p.set('from', range[0].format('YYYY-MM-DD'));
     if (range?.[1]) p.set('to', range[1].format('YYYY-MM-DD'));
+    if (!range) p.set('nd', '1');
     if (repFilter) p.set('rep', repFilter);
     if (typeFilter.length) p.set('type', typeFilter.join(','));
     if (ccFilter.length) p.set('cc', ccFilter.join(','));

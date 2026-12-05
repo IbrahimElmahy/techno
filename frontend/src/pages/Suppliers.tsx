@@ -19,6 +19,7 @@ import ListPage from '../components/ListPage';
 import ExportExcelButton from '../components/ExportExcelButton';
 import { money, numeralsLocale } from '../utils/money';
 import { activeOptions } from '../utils/active';
+import { usePersistentState } from '../utils/persistentState';
 
 interface SupplierRecord {
   id: number;
@@ -83,8 +84,8 @@ export default function Suppliers() {
   const [loading, setLoading] = useState(false);
   const [drawerVisible, setDrawerVisible] = useState(false);
   const [form] = Form.useForm();
-  const [filters, setFilters] = useState<Filters>({});
-  const [search, setSearch] = useState('');
+  const [filters, setFilters] = usePersistentState<Filters>('sup:filters', {});
+  const [search, setSearch] = usePersistentState('sup:search', '');
   const navigate = useNavigate();
 
   const fetchSuppliers = async (override?: Filters) => {

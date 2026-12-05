@@ -80,7 +80,7 @@ export default function Stocktake() {
     return Number(r.quantity || 0) - a;
   };
 
-  const filter = useListFilter(rows, { search: (r) => [r.code, r.name, r.category, r.location] });
+  const filter = useListFilter(rows, { persist: 'stocktake', search: (r) => [r.code, r.name, r.category, r.location] });
 
   const forOutput = () => (picked.length
     ? filter.filtered.filter((r: any) => picked.includes(rowKeyOf(r)))

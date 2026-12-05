@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { usePersistentState } from '../utils/persistentState';
 import { createPortal } from 'react-dom';
 import { PAGE_SIZE, PAGE_SIZE_OPTIONS } from '../utils/pagination';
 import { searchFilter, searchRank, sortByName } from '../utils/arabicSort';
@@ -78,8 +79,8 @@ function ExportButton({ type, label, params }: {
 
 export default function Reports() {
   const [tab, setTab] = useQueryTab('stagnant', 'view');
-  const [period, setPeriod] = useState<Period>('month');
-  const [range, setRange] = useState<Range>(null);
+  const [period, setPeriod] = usePersistentState<Period>('rp:period', 'month');
+  const [range, setRange] = usePersistentState<Range>('rp:range', null);
   const [warehouses, setWarehouses] = useState<Lookup[]>([]);
   const [items, setItems] = useState<Lookup[]>([]);
 
@@ -186,9 +187,9 @@ interface ProdPeriodRow {
 }
 
 function ProductionTab({ period, range, items, slots }: TabProps) {
-  const [productId, setProductId] = useState<number | undefined>();
-  const [statement, setStatement] = useState('');
-  const [statementOn, setStatementOn] = useState(false);
+  const [productId, setProductId] = usePersistentState<number | undefined>('rp:prod-item', undefined);
+  const [statement, setStatement] = usePersistentState('rp:prod-statement', '');
+  const [statementOn, setStatementOn] = usePersistentState('rp:prod-statement-on', false);
   const [rows, setRows] = useState<ProdRow[]>([]);
   const [byPeriod, setByPeriod] = useState<ProdPeriodRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -263,8 +264,8 @@ interface InvRow {
 
 function InventoryTab({ warehouses, items, slots }: TabProps) {
   const canCost = useAuth().can('reports.profit');
-  const [warehouseId, setWarehouseId] = useState<number | undefined>();
-  const [itemId, setItemId] = useState<number | undefined>();
+  const [warehouseId, setWarehouseId] = usePersistentState<number | undefined>('rp:inv-wh', undefined);
+  const [itemId, setItemId] = usePersistentState<number | undefined>('rp:inv-item', undefined);
   const [rows, setRows] = useState<InvRow[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -339,10 +340,10 @@ interface WasteRow {
 }
 
 function WastageTab({ range, warehouses, items, slots }: TabProps) {
-  const [itemId, setItemId] = useState<number | undefined>();
-  const [warehouseId, setWarehouseId] = useState<number | undefined>();
-  const [statement, setStatement] = useState('');
-  const [statementOn, setStatementOn] = useState(false);
+  const [itemId, setItemId] = usePersistentState<number | undefined>('rp:waste-item', undefined);
+  const [warehouseId, setWarehouseId] = usePersistentState<number | undefined>('rp:waste-wh', undefined);
+  const [statement, setStatement] = usePersistentState('rp:waste-statement', '');
+  const [statementOn, setStatementOn] = usePersistentState('rp:waste-statement-on', false);
   const [rows, setRows] = useState<WasteRow[]>([]);
   const [totalQty, setTotalQty] = useState<string>('0');
   const [totalCost, setTotalCost] = useState<string>('0');
@@ -433,8 +434,8 @@ interface StagnantRow {
 
 function StagnantTab({ warehouses, slots }: TabProps) {
   const canCost = useAuth().can('reports.profit');
-  const [days, setDays] = useState<number>(90);
-  const [warehouseId, setWarehouseId] = useState<number | undefined>();
+  const [days, setDays] = usePersistentState<number>('rp:stagnant-days', 90);
+  const [warehouseId, setWarehouseId] = usePersistentState<number | undefined>('rp:stagnant-wh', undefined);
   const [rows, setRows] = useState<StagnantRow[]>([]);
   const [asOf, setAsOf] = useState<string>('');
   const [loading, setLoading] = useState(false);
@@ -529,7 +530,7 @@ interface SalesPeriodRow {
 }
 
 function SalesTab({ period, range, slots }: TabProps) {
-  const [statement, setStatement] = useState('');
+  const [statement, setStatement] = usePersistentState('rp:sales-statement', '');
   const [rows, setRows] = useState<SalesRow[]>([]);
   const [byPeriod, setByPeriod] = useState<SalesPeriodRow[]>([]);
   const [grossTotal, setGrossTotal] = useState<string>('0');

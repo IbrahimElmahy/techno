@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { allScreens } from './navigation';
+import { clearTabState } from '../utils/persistentState';
 
 export interface WorkTab {
   id: string;
@@ -185,6 +186,7 @@ export function TabsProvider({ children }: { children: React.ReactNode }) {
     const cur = tabsRef.current;
     const idx = cur.findIndex((t) => t.id === id);
     const next = cur.filter((t) => t.id !== id);
+    clearTabState(id);
     setTabs(next);
     if (activeIdRef.current === id) {
       const fallback = next[idx] || next[idx - 1] || next[0] || null;

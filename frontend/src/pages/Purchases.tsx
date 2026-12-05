@@ -43,6 +43,7 @@ import PrintOptionsMenu from '../components/PrintOptionsMenu';
 import { usePrintOptions } from '../print/printOptions';
 import { useListFilter } from '../components/ListToolbar';
 import ListPage, { ListStat } from '../components/ListPage';
+import { usePartyIdsInPeriod } from '../utils/activeIds';
 import ExportExcelButton from '../components/ExportExcelButton';
 import DateRangeFilter from '../components/DateRangeFilter';
 import { matchesStatement, statementMeta, statementText } from '../utils/statements';
@@ -261,7 +262,7 @@ export default function Purchases() {
     api.get('/api/v1/branches').then((r) => setBranches(r.data || [])).catch(console.error);
   }, []);
 
-  const purchasesFilter = useListFilter(purchases, {
+  const purchasesFilter = useListFilter(purchases, { persist: 'purchases',
     search: (p) => [p.document_number, p.supplier_name, p.external_document_number, p.notes,
       p.statement1, p.statement2, p.statement3],
     filters: {
@@ -276,6 +277,9 @@ export default function Purchases() {
     },
     dateOf: (p) => p.purchase_date || p.created_at,
   });
+
+  const supplierInPeriod = usePartyIdsInPeriod('/api/v1/purchases/active-suppliers',
+    purchasesFilter.range?.[0]?.format('YYYY-MM-DD'), purchasesFilter.range?.[1]?.format('YYYY-MM-DD'));
 
   const itemName = useMemo(() => {
     const m = new Map<number, RawMaterial>();
@@ -1909,6 +1913,7 @@ export default function Purchases() {
       title="المشتريات" muted="(سجل فواتير الشراء والمردودات)"
       tabs={kindTabs} activeTab={paymentsTab ? 'payments' : kindTab}
       summary={listSummary}
+      compact
       onTabChange={(k) => {
         setListTab(k);
         setPaymentsTotals(null);
@@ -1963,7 +1968,8 @@ export default function Purchases() {
           value={purchasesFilter.values.supplier_id ?? undefined}
           onChange={(v: any[]) => purchasesFilter.setValue('supplier_id', v?.length ? v : undefined)}
           filterOption={searchFilter} filterSort={searchRank}
-          options={sortByName(suppliers, (s) => s.name).map((s) => ({ value: s.id, label: s.name }))} />
+          options={sortByName(supplierInPeriod(suppliers, (s) => s.id, purchasesFilter.values.supplier_id), (s) => s.name)
+            .map((s) => ({ value: s.id, label: s.name }))} />
         <Select allowClear showSearch mode="multiple" maxTagCount="responsive"
           placeholder="جميع الفروع"
           value={purchasesFilter.values.branch_id ?? undefined}

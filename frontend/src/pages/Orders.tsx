@@ -165,7 +165,7 @@ export default function Orders() {
     ? (o as any).customer_name || customers.find((c) => c.id === o.customer_id)?.name
     : suppliers.find((s) => s.id === o.supplier_id)?.name) || '-';
 
-  const filter = useListFilter(orders, {
+  const filter = useListFilter(orders, { persist: 'orders',
     initialValues: { kind },
     search: (o) => [o.document_number, partyName(o), o.notes, o.statement1],
     filters: {

@@ -16,6 +16,7 @@ import { PAGE_SIZE } from '../utils/pagination';
 import { printReport, type PrintColumn } from '../print/reportSheet';
 import { LEDGER_PRESETS, type LedgerDim, type LedgerPreset } from './ledgerAnalysisPresets';
 import { REPORT_TOPICS, useLiveRefresh } from '../utils/live';
+import { usePersistentState, useUpdateEffect } from '../utils/persistentState';
 
 type Row = Record<string, any>;
 
@@ -38,20 +39,20 @@ export default function LedgerAnalysis() {
   const preset: LedgerPreset = LEDGER_PRESETS.find((p) => p.key === params.get('preset')) || LEDGER_PRESETS[0];
   const asof = preset.mode === 'asof';
 
-  const [dims, setDims] = useState<LedgerDim[]>(preset.dims);
-  const [range, setRange] = useState<[Dayjs, Dayjs] | null>([dayjs().startOf('month'), dayjs()]);
-  const [until, setUntil] = useState<Dayjs>(dayjs());
+  const [dims, setDims] = usePersistentState<LedgerDim[]>('la:dims', preset.dims);
+  const [range, setRange] = usePersistentState<[Dayjs, Dayjs] | null>('la:range', [dayjs().startOf('month'), dayjs()]);
+  const [until, setUntil] = usePersistentState<Dayjs>('la:until', dayjs());
   const initialFilters = (p: LedgerPreset) => ({ account_type: p.accountType, party_kind: p.partyKind });
-  const [f, setF] = useState<Record<string, any>>(() => initialFilters(preset));
-  const [postedOnly, setPostedOnly] = useState(true);
-  const [nonzero, setNonzero] = useState(true);
+  const [f, setF] = usePersistentState<Record<string, any>>('la:f', () => initialFilters(preset));
+  const [postedOnly, setPostedOnly] = usePersistentState('la:postedOnly', true);
+  const [nonzero, setNonzero] = usePersistentState('la:nonzero', true);
   const [rows, setRows] = useState<Row[]>([]);
   const [totals, setTotals] = useState<Row | null>(null);
   const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [lists, setLists] = useState<Record<string, any[]>>({});
 
-  useEffect(() => { setDims(preset.dims); setF(initialFilters(preset)); }, [preset.key]);
+  useUpdateEffect(() => { setDims(preset.dims); setF(initialFilters(preset)); }, [preset.key]);
 
   useEffect(() => {
     const byName = (r: any) => r.full_name || r.name;

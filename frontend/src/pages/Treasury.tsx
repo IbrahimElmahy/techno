@@ -73,7 +73,7 @@ export default function Treasury() {
     return acc ? `${acc.account_type} (#${acc.id})` : `حساب #${accountId}`;
   };
 
-  const filter = useListFilter(entries, {
+  const filter = useListFilter(entries, { persist: 'treasury',
     search: (e) => [e.id, entryTypeLabel(e.entry_type), e.description,
       branchName(e.branch_id)],
     filters: {

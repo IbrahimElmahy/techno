@@ -22,6 +22,7 @@ import { useAuth } from '../components/AuthProvider';
 import { useActiveIds } from '../utils/activeIds';
 import { money, numeralsLocale, qty } from '../utils/money';
 import { REPORT_TOPICS, useLiveRefresh } from '../utils/live';
+import { usePersistentState, useUpdateEffect } from '../utils/persistentState';
 const DOC_SCREEN: Partial<Record<DocType, DocKind>> = {
   sale: 'invoice',
   sale_return: 'return',
@@ -75,14 +76,14 @@ export default function TradeReports() {
   const [viewKey] = useQueryTab('', 'view');
   const view: ReportView | undefined = REPORT_VIEWS[viewKey];
 
-  const [docType, setDocType] = useState<DocType>(view?.docType ?? 'sale');
-  const [level, setLevel] = useState<Level>(view?.level ?? 'document');
-  const [groupBy, setGroupBy] = useState<GroupBy>(view?.groupBy ?? 'none');
-  const [range, setRange] = useState<[Dayjs, Dayjs] | null>(null);
-  const [party, setParty] = useState<{ id: number; sale: boolean } | undefined>();
-  const [itemId, setItemId] = useState<number | undefined>();
-  const [warehouseId, setWarehouseId] = useState<number | undefined>();
-  const [statement, setStatement] = useState('');
+  const [docType, setDocType] = usePersistentState<DocType>('tr:docType', view?.docType ?? 'sale');
+  const [level, setLevel] = usePersistentState<Level>('tr:level', view?.level ?? 'document');
+  const [groupBy, setGroupBy] = usePersistentState<GroupBy>('tr:groupBy', view?.groupBy ?? 'none');
+  const [range, setRange] = usePersistentState<[Dayjs, Dayjs] | null>('tr:range', null);
+  const [party, setParty] = usePersistentState<{ id: number; sale: boolean } | undefined>('tr:party', undefined);
+  const [itemId, setItemId] = usePersistentState<number | undefined>('tr:itemId', undefined);
+  const [warehouseId, setWarehouseId] = usePersistentState<number | undefined>('tr:warehouseId', undefined);
+  const [statement, setStatement] = usePersistentState('tr:statement', '');
 
   const [rows, setRows] = useState<any[]>([]);
   const [totals, setTotals] = useState<Totals | null>(null);
@@ -112,7 +113,7 @@ export default function TradeReports() {
     }).catch(console.error);
   }, []);
 
-  useEffect(() => {
+  useUpdateEffect(() => {
     if (!view) return;
     setDocType(view.docType); setLevel(view.level); setGroupBy(view.groupBy);
     setParty(undefined); setItemId(undefined); setWarehouseId(undefined); setStatement('');

@@ -130,7 +130,7 @@ export default function StockAlerts() {
   }, [rows]);
 
   const tabRows = tab === 'all' ? rows : rows.filter((r) => r.flag === tab);
-  const filter = useListFilter(tabRows, { search: (r) => [r.code, r.name, r.category, r.warehouse_name] });
+  const filter = useListFilter(tabRows, { persist: 'stockalerts', search: (r) => [r.code, r.name, r.category, r.warehouse_name] });
 
   const update = (r: Row) => setRows((prev) => prev.map((x) => (x.key === r.key ? recompute(r) : x)));
 

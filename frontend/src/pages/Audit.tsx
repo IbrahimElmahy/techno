@@ -130,7 +130,7 @@ export default function Audit() {
   const searchRef = useRef<any>(null);
   useScreenShortcuts({ onSearch: () => { searchRef.current?.focus?.(); } });
 
-  const filter = useListFilter(logs, {
+  const filter = useListFilter(logs, { persist: 'audit',
     search: (l) => [l.action, l.entity_type, actionLabel(l.action),
       l.entity_type ? entityLabel(l.entity_type) : '', l.entity_id, getActorName(l.actor_user_id)],
     filters: {

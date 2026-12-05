@@ -78,6 +78,8 @@ import { useRegisterReceipts } from './invoices/useRegisterReceipts';
 import { useLiveRefresh } from '../utils/live';
 import ListPage, { ListStat } from '../components/ListPage';
 import { useQueryTab } from '../components/useQueryTab';
+import { usePersistentState } from '../utils/persistentState';
+import { usePartyIdsInPeriod } from '../utils/activeIds';
 import { repOptions } from '../utils/reps';
 import { activeOptions } from '../utils/active';
 import { addNew } from '../components/QuickCreate';
@@ -93,12 +95,12 @@ export default function Invoices() {
   const isFactory = useIsFactoryBranch();
   const categoryLabels = labelMap(categoryOptions);
   const navigate = useNavigate();
-  const [filters, setFilters] = useState<InvoiceFilters>(() => {
+  const [filters, setFilters] = usePersistentState<InvoiceFilters>('sales:filters', () => {
     const today = dayjs().format('YYYY-MM-DD');
     return { date_from: today, date_to: today };
   });
-  const [search, setSearch] = useState('');
-  const [stmtText, setStmtText] = useState('');
+  const [search, setSearch] = usePersistentState('sales:search', () => filters.q ?? '');
+  const [stmtText, setStmtText] = usePersistentState('sales:statement', () => filters.statement ?? '');
   const listSearchRef = useRef<any>(null);
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -298,10 +300,12 @@ export default function Invoices() {
     fetchInvoices(next);
   };
 
+  const inPeriod = usePartyIdsInPeriod('/api/v1/sales/active-customers', filters.date_from, filters.date_to);
   const filterCustomerOptions = useMemo(
-    () => sortByName(customersOfRep(customers, filters.rep_id), (c) => c.name)
+    () => sortByName(inPeriod(customersOfRep(customers, filters.rep_id), (c) => c.id, filters.customer_id),
+      (c) => c.name)
       .map((c) => ({ value: c.id, label: c.name })),
-    [customers, filters.rep_id],
+    [customers, filters.rep_id, filters.customer_id, inPeriod],
   );
 
   const applySearch = () => {
@@ -2655,6 +2659,7 @@ function couponsTotal(inv: any): number {
       tabs={kindTabs} activeTab={docKindFilter}
       onTabChange={(k) => { setDocKindFilter(k); setSelectedKeys([]); setReceiptsTotals(null); }}
       summary={summaryByKind[docKindFilter]}
+      compact
       actions={(<>
           {create.visible && (
             <Button type="primary" icon={create.icon} className="sl-create" onClick={create.onCreate}>

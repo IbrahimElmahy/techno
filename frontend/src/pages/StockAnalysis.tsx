@@ -18,6 +18,7 @@ import { PAGE_SIZE } from '../utils/pagination';
 import { printReport, type PrintColumn } from '../print/reportSheet';
 import { STOCK_PRESETS, type StockDim, type StockPreset } from './stockAnalysisPresets';
 import { STOCK_TOPICS, useLiveRefresh } from '../utils/live';
+import { usePersistentState, useUpdateEffect } from '../utils/persistentState';
 
 type Row = Record<string, any>;
 
@@ -40,12 +41,12 @@ export default function StockAnalysis() {
   const preset: StockPreset = STOCK_PRESETS.find((p) => p.key === params.get('preset')) || STOCK_PRESETS[0];
   const asof = preset.mode === 'asof';
 
-  const [dims, setDims] = useState<StockDim[]>(preset.dims);
-  const [range, setRange] = useState<[Dayjs, Dayjs] | null>([dayjs().startOf('month'), dayjs()]);
-  const [until, setUntil] = useState<Dayjs>(dayjs());
-  const [f, setF] = useState<Record<string, any>>({});
-  const [includeCustody, setIncludeCustody] = useState(false);
-  const [hideZero, setHideZero] = useState(true);
+  const [dims, setDims] = usePersistentState<StockDim[]>('sa:dims', preset.dims);
+  const [range, setRange] = usePersistentState<[Dayjs, Dayjs] | null>('sa:range', [dayjs().startOf('month'), dayjs()]);
+  const [until, setUntil] = usePersistentState<Dayjs>('sa:until', dayjs());
+  const [f, setF] = usePersistentState<Record<string, any>>('sa:f', {});
+  const [includeCustody, setIncludeCustody] = usePersistentState('sa:includeCustody', false);
+  const [hideZero, setHideZero] = usePersistentState('sa:hideZero', true);
   const [rows, setRows] = useState<Row[]>([]);
   const [totals, setTotals] = useState<Row | null>(null);
   const [truncated, setTruncated] = useState(false);
@@ -56,7 +57,7 @@ export default function StockAnalysis() {
   const categoryTreeOptions = useMemo(
     () => categorySelectOptions(categoryTree, categoryOptions), [categoryTree, categoryOptions]);
 
-  useEffect(() => { setDims(preset.dims); }, [preset.key]);
+  useUpdateEffect(() => { setDims(preset.dims); }, [preset.key]);
 
   useEffect(() => {
     Promise.all([

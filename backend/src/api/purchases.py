@@ -385,6 +385,35 @@ def payments_log(
             "count_on_invoice": n_inv, "count_payments": n_v, "count": n_inv + n_v}
 
 
+@router.get("/active-suppliers", response_model=dict)
+def purchases_active_suppliers(
+    date_from: date | None = Query(None),
+    date_to: date | None = Query(None),
+    current: CurrentUser = Depends(require_capability(CAP_STOCK_READ)),
+    db: Session = Depends(get_db),
+) -> dict:
+    from sqlalchemy import func
+
+    from src.models.voucher import Voucher, VoucherKind
+
+    if date_from is None and date_to is None:
+        return {"ids": None}
+    lo = date_from or date(1900, 1, 1)
+    hi = date_to or date(2999, 12, 31)
+    inv_day = func.coalesce(PurchaseInvoice.purchase_date, func.date(PurchaseInvoice.created_at))
+    ret_day = func.coalesce(PurchaseReturn.return_date, func.date(PurchaseReturn.created_at))
+    inv = branch_scope.scope(select(PurchaseInvoice.supplier_id), PurchaseInvoice, current).where(
+        inv_day.between(lo, hi))
+    ret = branch_scope.scope(select(PurchaseReturn.supplier_id), PurchaseReturn, current).where(
+        ret_day.between(lo, hi), PurchaseReturn.reversed_at.is_(None))
+    pay = branch_scope.scope(select(Voucher.supplier_id), Voucher, current).where(
+        Voucher.kind == VoucherKind.payment, Voucher.supplier_id.is_not(None),
+        Voucher.voucher_date.between(lo, hi))
+    union = inv.union(ret, pay).subquery()
+    stmt = select(union.c.supplier_id).where(union.c.supplier_id.is_not(None))
+    return {"ids": sorted(db.scalars(stmt).all())}
+
+
 @router.get("/nav-sequence", response_model=dict)
 def purchases_nav_sequence(
     date_from: date | None = None,

@@ -258,7 +258,7 @@ function RecipesTab({
     }
   };
 
-  const filter = useListFilter(boms, {
+  const filter = useListFilter(boms, { persist: 'boms',
     search: (b) => [b.name, itemName(b.product_id)],
     filters: {
       product_id: (b, v) => b.product_id === v,
@@ -575,7 +575,7 @@ function WastageTab({
   const itemOptions = [...rawMaterials, ...products]
     .map((i) => ({ value: i.id, label: `${i.name} (${i.unit_of_measure})` }));
 
-  const filter = useListFilter(wastages, {
+  const filter = useListFilter(wastages, { persist: 'wastages',
     search: (w) => [w.document_number, itemName(w.item_id), w.reason, w.statement1],
     filters: {
       statement: (w, v) => matchesStatement(w, v),

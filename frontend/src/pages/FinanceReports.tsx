@@ -51,8 +51,8 @@ const FinanceReports: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [opts, setOpts] = useState<RptOptions>(DEFAULT_REPORT_OPTIONS);
 
-  const agingFilter = useListFilter(aging, { search: (r) => [r.party_name] });
-  const commissionFilter = useListFilter(commissions, { search: (r) => [r.rep_name] });
+  const agingFilter = useListFilter(aging, { persist: 'aging', search: (r) => [r.party_name] });
+  const commissionFilter = useListFilter(commissions, { persist: 'commissions', search: (r) => [r.rep_name] });
 
   const params = useCallback(() => {
     const p: Record<string, string> = {};

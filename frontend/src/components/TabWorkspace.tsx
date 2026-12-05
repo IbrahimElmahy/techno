@@ -7,13 +7,14 @@ import { TabActiveContext } from './keyboard';
 import { onLiveEvent } from '../utils/live';
 import { PanelBusyContext, type Busy } from './panelBusy';
 import { useGrouping, useNumerals, useRounding } from '../utils/numerals';
+import { TabScopeContext } from '../utils/persistentState';
 
 const KEEP = 12;
 
 
 const Panel = React.memo(function Panel(
-  { path, active, blocked, busy, holder }: {
-    path: string; active: boolean; blocked: boolean; busy: Busy;
+  { id, path, active, blocked, busy, holder }: {
+    id: string; path: string; active: boolean; blocked: boolean; busy: Busy;
     holder: (el: HTMLDivElement | null) => void;
   },
 ) {
@@ -23,11 +24,13 @@ const Panel = React.memo(function Panel(
         <Result status="403" title="ليس لديك صلاحية الوصول إلى هذه الصفحة"
           subTitle="تم حجبها من صلاحيات المستخدمين — اطلبها من مديرك إن كنت تحتاجها." />
       ) : (
-        <PanelBusyContext.Provider value={busy}>
-          <TabActiveContext.Provider value={active}>
-            <PageRoutes location={path} />
-          </TabActiveContext.Provider>
-        </PanelBusyContext.Provider>
+        <TabScopeContext.Provider value={id}>
+          <PanelBusyContext.Provider value={busy}>
+            <TabActiveContext.Provider value={active}>
+              <PageRoutes location={path} />
+            </TabActiveContext.Provider>
+          </PanelBusyContext.Provider>
+        </TabScopeContext.Provider>
       )}
     </div>
   );
@@ -116,7 +119,7 @@ export default function TabWorkspace() {
           };
         }
         return (
-          <Panel key={`${t.id}:${versions[t.id] ?? 0}`} path={t.path} active={t.id === activeId}
+          <Panel key={`${t.id}:${versions[t.id] ?? 0}`} id={t.id} path={t.path} active={t.id === activeId}
             blocked={isHidden(t.path, user?.pages_hidden)} busy={busy.current[t.id]}
             holder={holders.current[t.id]} />
         );

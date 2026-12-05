@@ -58,6 +58,7 @@ import {
 } from './vouchers/types';
 import { useLiveRefresh } from '../utils/live';
 import { repOptions } from '../utils/reps';
+import { usePersistentState } from '../utils/persistentState';
 
 const TreasuryMovementTab: React.FC<{ accountId?: number; range: any }> = ({
   accountId, range,
@@ -143,17 +144,17 @@ const Vouchers: React.FC = () => {
   const [reps, setReps] = useState<UserRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [posting, setPosting] = useState(false);
-  const [kindFilter, setKindFilter] = useState<string | undefined>(undefined);
-  const [cashFilter, setCashFilter] = useState<number | undefined>(undefined);
-  const [repFilter, setRepFilter] = useState<number | undefined>(undefined);
+  const [kindFilter, setKindFilter] = usePersistentState<string | undefined>('vouchers:kind', undefined);
+  const [cashFilter, setCashFilter] = usePersistentState<number | undefined>('vouchers:cash', undefined);
+  const [repFilter, setRepFilter] = usePersistentState<number | undefined>('vouchers:rep', undefined);
   const [cashBoxes, setCashBoxes] = useState<any[]>([]);
   const [userNames, setUserNames] = useState<Record<number, string>>({});
-  const [range, setRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
+  const [range, setRange] = usePersistentState<[Dayjs | null, Dayjs | null] | null>('vouchers:range', null);
   const { options: methodOptions } = useLookup('payment_method');
 
-  const [stKind, setStKind] = useState<'customer' | 'supplier' | 'rep'>('customer');
-  const [stParty, setStParty] = useState<number | undefined>(undefined);
-  const [stRange, setStRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
+  const [stKind, setStKind] = usePersistentState<'customer' | 'supplier' | 'rep'>('vouchers:st-kind', 'customer');
+  const [stParty, setStParty] = usePersistentState<number | undefined>('vouchers:st-party', undefined);
+  const [stRange, setStRange] = usePersistentState<[Dayjs | null, Dayjs | null] | null>('vouchers:st-range', null);
   const [statement, setStatement] = useState<StatementData | null>(null);
   const [stLoading, setStLoading] = useState(false);
 
@@ -196,8 +197,8 @@ const Vouchers: React.FC = () => {
   const [treasuryForm] = Form.useForm();
   const [chequeForm] = Form.useForm();
   const [chequeOpen, setChequeOpen] = useState(false);
-  const [tmTreasuryId, setTmTreasuryId] = useState<number | undefined>();
-  const [tmRange, setTmRange] = useState<any>(null);
+  const [tmTreasuryId, setTmTreasuryId] = usePersistentState<number | undefined>('vouchers:tm-treasury', undefined);
+  const [tmRange, setTmRange] = usePersistentState<any>('vouchers:tm-range', null);
   const searchRef = useRef<any>(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);

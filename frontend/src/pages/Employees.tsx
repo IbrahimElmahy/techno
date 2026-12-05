@@ -59,7 +59,7 @@ export default function Employees() {
     api.get('/api/v1/warehouses').then((r) => setWarehouses(r.data || [])).catch(() => {});
   }, []);
 
-  const filter = useListFilter(employees, {
+  const filter = useListFilter(employees, { persist: 'employees',
     search: (e) => [e.code, e.name, e.department, e.phone, e.job_title, e.fingerprint_no],
     filters: {
       active: (e, v) => e.active === (v === 'active'),

@@ -1542,6 +1542,34 @@ body.eg-resizing * {
   .list-page .sl-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+.list-page .sl-summary.is-compact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.list-page .sl-summary.is-compact .sl-stat {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 10px;
+  border-radius: 8px;
+}
+.list-page .sl-summary.is-compact .sl-stat-label {
+  font-size: 15px;
+  flex: 0 1 auto;
+}
+.list-page .sl-summary.is-compact .sl-stat-value {
+  font-size: 16px;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.list-page .sl-summary.is-compact .sl-stat-hint {
+  display: none;
+}
+
 .branch-filter.is-on .ant-select-selector {
   background: #fff7e6 !important;
   border-color: #fa8c16 !important;

@@ -26,6 +26,7 @@ import { money, numeralsLocale } from '../utils/money';
 import { useLiveRefresh } from '../utils/live';
 import { printReport, type PrintColumn } from '../print/reportSheet';
 import { repOptions } from '../utils/reps';
+import { usePersistentState } from '../utils/persistentState';
 
 const WHITE = 'أبيض';
 const POLY = 'بولي';
@@ -115,10 +116,10 @@ export default function CustomerDebts() {
 
   const [tabRaw, setTabRaw] = useQueryTab('debtors');
   const tab: DebtTab = tabRaw === 'creditors' || tabRaw === 'all' || tabRaw === 'stagnant' ? tabRaw : 'debtors';
-  const [showZero, setShowZero] = useState(false);
+  const [showZero, setShowZero] = usePersistentState('debts:zero', false);
 
-  const [filters, setFilters] = useState<Filters>({});
-  const [search, setSearch] = useState('');
+  const [filters, setFilters] = usePersistentState<Filters>('debts:filters', {});
+  const [search, setSearch] = usePersistentState('debts:search', () => filters.q ?? '');
   useEffect(() => {
     const t = window.setTimeout(() => {
       const q = search.trim() || undefined;
@@ -127,8 +128,8 @@ export default function CustomerDebts() {
     return () => window.clearTimeout(t);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
-  const [minDraft, setMinDraft] = useState<number | null>(null);
-  const [maxDraft, setMaxDraft] = useState<number | null>(null);
+  const [minDraft, setMinDraft] = usePersistentState<number | null>('debts:min', null);
+  const [maxDraft, setMaxDraft] = usePersistentState<number | null>('debts:max', null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(100);
   const [sort, setSort] = useState<Sort>(() => defaultSort(tab));

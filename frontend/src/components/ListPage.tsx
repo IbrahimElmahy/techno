@@ -16,7 +16,8 @@ export function ListStat({ label, value, tone, hint }: {
   hint?: React.ReactNode;
 }) {
   return (
-    <div className={`sl-stat${tone ? ` is-${tone}` : ''}`}>
+    <div className={`sl-stat${tone ? ` is-${tone}` : ''}`}
+      title={typeof hint === 'string' ? hint : undefined}>
       <div className="sl-stat-label">{label}</div>
       <div className="sl-stat-value">{value}</div>
       {hint ? <div className="sl-stat-hint">{hint}</div> : null}
@@ -25,7 +26,8 @@ export function ListStat({ label, value, tone, hint }: {
 }
 
 export default function ListPage<K extends string = string>({
-  icon, title, muted, subtitle, tabs, activeTab, onTabChange, actions, filters, summary, children,
+  icon, title, muted, subtitle, tabs, activeTab, onTabChange, actions, filters, summary, compact,
+  children,
 }: {
   icon?: React.ReactNode;
   title: React.ReactNode;
@@ -37,6 +39,7 @@ export default function ListPage<K extends string = string>({
   actions?: React.ReactNode;
   filters?: React.ReactNode;
   summary?: React.ReactNode;
+  compact?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -76,7 +79,7 @@ export default function ListPage<K extends string = string>({
         {actions && <Space className="sl-actions" size={6} wrap>{actions}</Space>}
       </div>
 
-      {summary && <div className="sl-summary">{summary}</div>}
+      {summary && <div className={`sl-summary${compact ? ' is-compact' : ''}`}>{summary}</div>}
 
       {filters && <div className="sl-filters">{filters}</div>}
 

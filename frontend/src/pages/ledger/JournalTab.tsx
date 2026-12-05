@@ -308,7 +308,7 @@ export default function JournalTab() {
 
   const [groupBy, setGroupBy] = useState<string | null>(null);
 
-  const filter = useListFilter(entries, {
+  const filter = useListFilter(entries, { persist: 'journal',
     initialValues,
     search: (e) => [
       e.id, e.number, e.journal_code, e.journal_name,

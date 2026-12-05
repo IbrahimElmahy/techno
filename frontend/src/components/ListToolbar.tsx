@@ -6,6 +6,7 @@ import {
 import dayjs, { Dayjs } from 'dayjs';
 import { useScreenShortcuts } from './keyboard';
 import DateRangeFilter from './DateRangeFilter';
+import { usePersistentState } from '../utils/persistentState';
 
 export { normalizeAr } from '../utils/arabicSort';
 import { normalizeAr, searchFilter, searchRank } from '../utils/arabicSort';
@@ -25,12 +26,15 @@ export interface UseListFilterOptions<T> {
   filters?: Record<string, (row: T, value: any) => boolean>;
   dateOf?: (row: T) => string | null | undefined;
   initialValues?: Record<string, any>;
+  persist?: string;
 }
 
 export function useListFilter<T>(rows: T[], options: UseListFilterOptions<T> = {}) {
-  const [query, setQuery] = useState('');
-  const [values, setValues] = useState<Record<string, any>>(options.initialValues ?? {});
-  const [range, setRange] = useState<[Dayjs, Dayjs] | null>(null);
+  const tag = options.persist ? `list:${options.persist}` : '';
+  const [query, setQuery] = usePersistentState(tag && `${tag}:q`, '');
+  const [values, setValues] = usePersistentState<Record<string, any>>(
+    tag && `${tag}:v`, options.initialValues ?? {});
+  const [range, setRange] = usePersistentState<[Dayjs, Dayjs] | null>(tag && `${tag}:r`, null);
 
   const setValue = (key: string, value: any) =>
     setValues((prev) => ({ ...prev, [key]: value }));

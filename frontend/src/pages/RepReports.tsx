@@ -21,6 +21,7 @@ import { textColumn, numberColumn } from '../components/gridColumns';
 import { useCanSeeStats } from '../components/StatsRow';
 import { money, numeralsLocale, qty } from '../utils/money';
 import { REPORT_TOPICS, useLiveRefresh } from '../utils/live';
+import { usePersistentState } from '../utils/persistentState';
 
 interface CollectionRow {
   rep_user_id: number; rep_name: string; receipts: number; collected: string;
@@ -36,9 +37,9 @@ interface RepItemRow {
 export default function RepReports() {
   const navigate = useNavigate();
   const [tab, setTab] = useQueryTab('collections', 'view');
-  const [range, setRange] = useState<[Dayjs, Dayjs] | null>(null);
-  const [repId, setRepId] = useState<number | undefined>();
-  const [statement, setStatement] = useState('');
+  const [range, setRange] = usePersistentState<[Dayjs, Dayjs] | null>('rep:range', null);
+  const [repId, setRepId] = usePersistentState<number | undefined>('rep:repId', undefined);
+  const [statement, setStatement] = usePersistentState('rep:statement', '');
 
   const [collections, setCollections] = useState<CollectionRow[]>([]);
   const [byCustomer, setByCustomer] = useState<ByCustomerRow[]>([]);

@@ -27,6 +27,7 @@ import { useLiveRefresh } from '../utils/live';
 import { isAfterSalesType, repOptions, serviceRepOptions } from '../utils/reps';
 import CustomerRepField from '../components/CustomerRepField';
 import { activeOptions } from '../utils/active';
+import { usePersistentState } from '../utils/persistentState';
 interface CustomerRecord {
   id: number;
   code: string;
@@ -281,10 +282,10 @@ export default function Customers() {
     if (g === 'customers') next.delete('group'); else next.set('group', g);
     setUrlParams(next, { replace: true });
   };
-  const [filters, setFilters] = useState<Filters>(() => ({
+  const [filters, setFilters] = usePersistentState<Filters>('cust:filters', () => ({
     active: listTab === 'all' ? undefined : listTab !== 'inactive',
   }));
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = usePersistentState('cust:search', '');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [totalCount, setTotalCount] = useState(0);

@@ -23,6 +23,7 @@ import ListPage from '../components/ListPage';
 import { useCanSeeStats } from '../components/StatsRow';
 import { money, numeralsLocale, qty as num } from '../utils/money';
 import { REPORT_TOPICS, useLiveRefresh } from '../utils/live';
+import { usePersistentState, useUpdateEffect } from '../utils/persistentState';
 
 type Subject = 'points' | 'coupons' | 'coupon_receipts' | 'inspections' | 'cheques'
   | 'orders' | 'reservations';
@@ -79,16 +80,16 @@ export default function OpsReports() {
   const [viewKey] = useQueryTab('', 'view');
   const view: OpsReportView | undefined = REPORT_VIEWS[viewKey];
 
-  const [subject, setSubject] = useState<Subject>(view?.subject ?? 'inspections');
-  const [level, setLevel] = useState<Level>(view?.level ?? 'detail');
-  const [groupBy, setGroupBy] = useState<GroupBy>(view?.groupBy ?? 'none');
-  const [range, setRange] = useState<[Dayjs, Dayjs] | null>(null);
-  const [customerId, setCustomerId] = useState<number | undefined>();
-  const [repId, setRepId] = useState<number | undefined>();
-  const [dueWithin, setDueWithin] = useState<number | undefined>(view?.dueWithinDays);
-  const [onlyOpen, setOnlyOpen] = useState(!!view?.onlyOpen);
-  const [statement, setStatement] = useState('');
-  const [statementOn, setStatementOn] = useState(false);
+  const [subject, setSubject] = usePersistentState<Subject>('ops:subject', view?.subject ?? 'inspections');
+  const [level, setLevel] = usePersistentState<Level>('ops:level', view?.level ?? 'detail');
+  const [groupBy, setGroupBy] = usePersistentState<GroupBy>('ops:groupBy', view?.groupBy ?? 'none');
+  const [range, setRange] = usePersistentState<[Dayjs, Dayjs] | null>('ops:range', null);
+  const [customerId, setCustomerId] = usePersistentState<number | undefined>('ops:customerId', undefined);
+  const [repId, setRepId] = usePersistentState<number | undefined>('ops:repId', undefined);
+  const [dueWithin, setDueWithin] = usePersistentState<number | undefined>('ops:dueWithin', view?.dueWithinDays);
+  const [onlyOpen, setOnlyOpen] = usePersistentState('ops:onlyOpen', !!view?.onlyOpen);
+  const [statement, setStatement] = usePersistentState('ops:statement', '');
+  const [statementOn, setStatementOn] = usePersistentState('ops:statementOn', false);
 
   const [rows, setRows] = useState<any[]>([]);
   const [totals, setTotals] = useState<Totals | null>(null);
@@ -114,14 +115,14 @@ export default function OpsReports() {
     .map((c) => ({ value: c.id, label: String(c.name ?? '') }))
     .sort((a, b) => compareArabic(a.label, b.label)), [customers, repId, activeOf, customerId]);
 
-  useEffect(() => {
+  useUpdateEffect(() => {
     if (!view) return;
     setSubject(view.subject); setLevel(view.level); setGroupBy(view.groupBy);
     setDueWithin(view.dueWithinDays); setOnlyOpen(!!view.onlyOpen);
     setStatement('');
   }, [viewKey]);
 
-  useEffect(() => { setStatement(''); }, [subject]);
+  useUpdateEffect(() => { setStatement(''); }, [subject]);
 
   const offPreset = !!view && (subject !== view.subject || level !== view.level
     || groupBy !== view.groupBy);

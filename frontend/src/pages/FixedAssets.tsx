@@ -158,7 +158,7 @@ export default function FixedAssets() {
   const searchRef = useRef<any>(null);
   useScreenShortcuts({ onSearch: () => { searchRef.current?.focus?.(); } });
 
-  const filter = useListFilter(assets, {
+  const filter = useListFilter(assets, { persist: 'assets',
     search: (a) => [a.code, a.name, a.category],
     filters: {
       state: (a, v) => a.state === v,

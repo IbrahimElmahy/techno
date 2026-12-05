@@ -21,6 +21,7 @@ import { printReport, type PrintColumn } from '../print/reportSheet';
 
 import { SALES_PRESETS, PURCHASE_PRESETS, type Preset, type Dim, type Period, type Layout } from './tradeAnalysisPresets';
 import { REPORT_TOPICS, useLiveRefresh } from '../utils/live';
+import { usePersistentState, useUpdateEffect } from '../utils/persistentState';
 
 type Side = 'sales' | 'purchases';
 
@@ -101,17 +102,17 @@ export default function TradeAnalysis({ side: fixedSide }: { side?: Side }) {
   const dimLabel = DIM_LABEL(side);
   const openDoc = useOpenDocument();
 
-  const [dims, setDims] = useState<Dim[]>(preset.dims);
-  const [period, setPeriod] = useState<Period>(preset.period || 'none');
-  const [layout, setLayout] = useState<Layout>(preset.layout || 'table');
-  const [pivotMeasure, setPivotMeasure] = useState('net_value');
-  const [kind, setKind] = useState<string>(preset.kind || 'net');
+  const [dims, setDims] = usePersistentState<Dim[]>('ta:dims', preset.dims);
+  const [period, setPeriod] = usePersistentState<Period>('ta:period', preset.period || 'none');
+  const [layout, setLayout] = usePersistentState<Layout>('ta:layout', preset.layout || 'table');
+  const [pivotMeasure, setPivotMeasure] = usePersistentState('ta:pivotMeasure', 'net_value');
+  const [kind, setKind] = usePersistentState<string>('ta:kind', preset.kind || 'net');
   const rangeFor = (pr: Preset): [Dayjs, Dayjs] =>
     [pr.period === 'month' || pr.period === 'year' ? dayjs().startOf('year') : dayjs().startOf('month'), dayjs()];
-  const [range, setRange] = useState<[Dayjs, Dayjs] | null>(() => rangeFor(preset));
-  const [f, setF] = useState<Record<string, any>>({});
-  const [includeBonus, setIncludeBonus] = useState<string>(preset.bonus || 'false');
-  const [order, setOrder] = useState<'asc' | 'desc'>('asc');
+  const [range, setRange] = usePersistentState<[Dayjs, Dayjs] | null>('ta:range', () => rangeFor(preset));
+  const [f, setF] = usePersistentState<Record<string, any>>('ta:f', {});
+  const [includeBonus, setIncludeBonus] = usePersistentState<string>('ta:includeBonus', preset.bonus || 'false');
+  const [order, setOrder] = usePersistentState<'asc' | 'desc'>('ta:order', 'asc');
 
   const [rows, setRows] = useState<Row[]>([]);
   const [totals, setTotals] = useState<Row | null>(null);
@@ -125,7 +126,7 @@ export default function TradeAnalysis({ side: fixedSide }: { side?: Side }) {
     () => categorySelectOptions(categoryTree, categoryOptions), [categoryTree, categoryOptions]);
   const { options: typeOptions } = useLookup('customer_type');
 
-  useEffect(() => {
+  useUpdateEffect(() => {
     setDims(preset.dims);
     setPeriod(preset.period || 'none');
     setLayout(preset.layout || 'table');

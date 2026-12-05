@@ -83,7 +83,7 @@ export default function StockValue() {
   useLiveRefresh(STOCK_TOPICS, () => load({ silent: true }));
   useScreenShortcuts({ onSearch: () => searchRef.current?.focus?.() });
 
-  const filter = useListFilter(rows, { search: (r) => [r.code, r.item_name, r.category, r.warehouse] });
+  const filter = useListFilter(rows, { persist: 'stockvalue', search: (r) => [r.code, r.item_name, r.category, r.warehouse] });
 
   const totals = useMemo(() => {
     let q = 0; let value = 0; let priced = 0;

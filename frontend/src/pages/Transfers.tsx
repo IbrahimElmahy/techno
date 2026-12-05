@@ -234,7 +234,7 @@ export default function Transfers() {
     return found?.name || (kind === 'warehouse' ? `مخزن #${id}` : `عهدة #${id}`);
   };
 
-  const filter = useListFilter(transfers, {
+  const filter = useListFilter(transfers, { persist: 'transfers',
     search: (t) => [
       t.document_number, t.quantity,
       locationName(t.source_location_kind, t.source_location_id),

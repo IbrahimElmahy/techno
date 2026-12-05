@@ -140,7 +140,7 @@ export default function StockPermits() {
 
   useEffect(() => { void loadAvailable(); }, [kind, warehouseId]);
 
-  const filter = useListFilter(permits, {
+  const filter = useListFilter(permits, { persist: 'permits',
     initialValues: searchParams.get('kind') ? { kind } : {},
     search: (p) => [p.document_number, p.reason, p.warehouse_name, p.statement1,
       p.external_document_number, p.notes],
