@@ -1167,10 +1167,12 @@ def any_account_statement(
                                  balance=ledger_service.balance_of(db, a.account_id))
                 for a in siblings
             ]
+            cust = db.get(Customer, link.customer_id)
             if also:
-                cust = db.get(Customer, link.customer_id)
                 out.account_name = (
                     f"عميل — {cust.name if cust else link.customer_id} (كل الحسابات)")
+            elif cust is not None and link.family:
+                out.account_name = f"{cust.name} — {link.family}"
     return out
 
 

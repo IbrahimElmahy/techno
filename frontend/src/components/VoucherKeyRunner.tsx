@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { searchFilter, searchRank, sortByName } from '../utils/arabicSort';
+import { groupCustomerOptions } from '../utils/customerAccounts';
 import {
   Alert, Button, Card, DatePicker, Descriptions, Form, Input, Select, Space, Spin, Steps, Tag, Tooltip, message,
 } from 'antd';
@@ -384,7 +385,8 @@ export default function VoucherKeyRunner({ keyDef, world, onClose, onPosted }: R
                 (side === 'debit' ? keyDef.debit_account_name : keyDef.credit_account_name) || '—'}»`}
               rules={[{ required: true, message: 'اختر الحساب' }]}>
               <Select showSearch placeholder="اختر الحساب"
-                options={groupSide(side).map((a) => ({ value: a.id, label: label(a) }))} filterOption={searchFilter} filterSort={searchRank}/>
+                options={groupCustomerOptions(groupSide(side).map((a) => ({ value: a.id, label: label(a) })),
+                  world.accounts as any)} filterOption={searchFilter} filterSort={searchRank}/>
             </Form.Item>
           ))}
           {(['from_treasury', 'to_treasury'] as const).map((door) => doors.includes(door) && (

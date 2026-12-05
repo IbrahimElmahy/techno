@@ -160,6 +160,21 @@ def customer_branch_id(db: Session, *, branch_id: int | None,
     return territory.branch_id if territory is not None else None
 
 
+def assert_not_twin(db: Session, *, name: str, branch_id: int | None, customer_type,
+                    exclude_id: int | None = None) -> None:
+    from src.services import customer_merge_service
+
+    if is_after_sales_type(customer_type) or _norm_type(customer_type) in NO_RECEIVABLE_TYPES:
+        return
+
+    twin = customer_merge_service.find_twin(db, branch_id, name, exclude_id)
+    if twin is not None:
+        keep, family = twin
+        raise CustomerError(
+            f"العميل «{keep.name}» موجود في الفرع نفسه، وحساب {family} يُفتح على كارته"
+            " ولا يحتاج إلى كارت جديد.")
+
+
 def assert_service_rep(db: Session, *, service_rep_id: int, branch_id: int | None) -> None:
     from src.models.role import Role, RoleName
     from src.models.user import User
@@ -197,6 +212,8 @@ def create_customer(
         assert_service_rep(db, service_rep_id=service_rep_id,
                            branch_id=customer_branch_id(db, branch_id=branch_id,
                                                         territory_id=territory_id))
+    assert_not_twin(db, name=name, customer_type=customer_type, branch_id=customer_branch_id(
+        db, branch_id=branch_id, territory_id=territory_id))
     dup_ids: list[int] = []
     if phone:
         dup_ids = list(

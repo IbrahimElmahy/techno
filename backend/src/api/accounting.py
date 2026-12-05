@@ -85,6 +85,9 @@ class AccountOut(BaseModel):
     owner_name: str | None = None
     owner_group: str | None = None
     employee: bool = False
+    customer_id: int | None = None
+    customer_name: str | None = None
+    family: str | None = None
 
 
 class AccountCreate(BaseModel):
@@ -376,6 +379,17 @@ def list_accounts(
     out = [_account_out(db, a, with_children=tree, owner_names=owner_names,
                         balances=balances, kids_by_parent=kids_by_parent)
            for a in accounts]
+    links = chart_service.customer_account_links(db)
+
+    def mark(rows: list[AccountOut]) -> None:
+        for row in rows:
+            hit = links.get(row.id)
+            if hit is not None:
+                row.customer_id, row.customer_name, row.family = hit
+            if row.children:
+                mark(row.children)
+
+    mark(out)
     if not tree:
         staff = _employee_account_ids(db)
         for row in out:

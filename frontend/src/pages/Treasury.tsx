@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { searchFilter, searchRank } from '../utils/arabicSort';
+import { customerAccountLabel, groupCustomerOptions } from '../utils/customerAccounts';
 import { PAGE_SIZE, PAGE_SIZE_OPTIONS } from '../utils/pagination';
 import {
   Button, Col, Divider, Form, Input, Row, Select, Space, Tag, message,
@@ -59,6 +60,7 @@ export default function Treasury() {
   const [entries, setEntries] = useState<LedgerEntry[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [accountNames, setAccountNames] = useState<Record<number, string>>({});
+  const [linkedAccounts, setLinkedAccounts] = useState<any[]>([]);
   const [branches, setBranches] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [drawerVisible, setDrawerVisible] = useState(false);
@@ -66,12 +68,16 @@ export default function Treasury() {
   const branchName = (id: number | null) =>
     id ? (branches.find((b) => b.id === id)?.name ?? `فرع #${id}`) : 'عام (إداري)';
 
-  const accountDisplay = (accountId: number) => {
+  const accountOptions = useMemo(() => groupCustomerOptions(
+    accounts.map((a) => ({ value: a.id, label: accountDisplay(a.id) })), linkedAccounts),
+  [accounts, accountNames, linkedAccounts]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function accountDisplay(accountId: number) {
     const name = accountNames[accountId];
     if (name) return `${name} (#${accountId})`;
     const acc = accounts.find((a) => a.id === accountId);
     return acc ? `${acc.account_type} (#${acc.id})` : `حساب #${accountId}`;
-  };
+  }
 
   const filter = useListFilter(entries, { persist: 'treasury',
     search: (e) => [e.id, entryTypeLabel(e.entry_type), e.description,
@@ -151,9 +157,10 @@ export default function Treasury() {
       const res = await api.get('/api/v1/accounts');
       const map: Record<number, string> = {};
       for (const a of res.data as any[]) {
-        map[a.id] = a.owner_name || a.name || '';
+        map[a.id] = customerAccountLabel(a) || a.owner_name || a.name || '';
       }
       setAccountNames(map);
+      setLinkedAccounts(res.data || []);
     } catch (err) {
       console.error(err);
     }
@@ -460,13 +467,8 @@ export default function Treasury() {
                   placeholder="الحساب المالي"
                   style={{ width: '100%' }}
                   value={line.account_id}
-                  onChange={(val) => handleLineChange(line.key, 'account_id', val)} filterOption={searchFilter} filterSort={searchRank}>
-                  {accounts.map((a) => (
-                    <Select.Option key={a.id} value={a.id}>
-                      {accountDisplay(a.id)}
-                    </Select.Option>
-                  ))}
-                </Select>
+                  onChange={(val) => handleLineChange(line.key, 'account_id', val)} filterOption={searchFilter} filterSort={searchRank}
+                  options={accountOptions} />
               </Col>
               <Col span={6}>
                 <Select

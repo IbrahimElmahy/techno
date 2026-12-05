@@ -143,6 +143,7 @@ class Ctx:
 
         self.skipped: list[str] = []
         self.made: dict[str, int] = defaultdict(int)
+        self.twin_family: dict[str, str] = {}
 
     def number(self, tag: str, a5_id: str) -> str:
         return f"{self.prefix}{tag}{a5_id}"
@@ -162,6 +163,12 @@ class Ctx:
         book = self.supp if supplier else self.cust
         if name in book:
             return book[name]
+        if not supplier:
+            twin = customer_merge_service.find_twin(self.db, self.branch.id, name)
+            if twin is not None:
+                book[name] = twin[0]
+                self.twin_family[name] = twin[1]
+                return twin[0]
         note = "اتعمل من فاتورة a5 — مش في كشف العملاء/الموردين عندهم."
         self.serial += 1
         code = f"{self.prefix}A5X{self.serial}"
@@ -183,13 +190,13 @@ class Ctx:
         self.made["أطراف من الفواتير"] += 1
         return row
 
-    def family_of(self, party_id: str) -> str | None:
+    def family_of(self, party_id: str, name: str = "") -> str | None:
         pid = _clean(party_id)
         if not pid or pid == "0":
-            return None
+            return self.twin_family.get(_clean(name))
         card = self.cust_by_code.get(f"{self.prefix}A5-{pid}")
         if card is None:
-            return None
+            return self.twin_family.get(_clean(name))
         if "وايت" in (card.name or ""):
             return FAMILY_WHITE
         if card.id in self.merged_into:
@@ -264,7 +271,7 @@ def _sale(c: Ctx, h: list[str], rows: list[list[str]]) -> None:
         customer_id=cust.id, rep_id=rep.id if rep else cust.rep_id,
         origin_location_kind=LocationKind.warehouse, origin_location_id=ls[0][1].id,
         invoice_date=_date(h[H_DATE]), notes=_clean(h[H_MEMO])[:500] or None,
-        family=c.family_of(_party_id(h)),
+        family=c.family_of(_party_id(h), h[H_PARTY]),
         gross=gross, fixed_discount_pct=ZERO, variable_discount_pct=pct,
         combined_pct=pct, net=to_money(gross - bons),
         tax_amount=to_money(_money(h[H_TAX])),
@@ -300,7 +307,7 @@ def _sale_return(c: Ctx, h: list[str], rows: list[list[str]]) -> None:
         customer_id=cust.id if cust else None,
         origin_location_kind=LocationKind.warehouse, origin_location_id=ls[0][1].id,
         return_date=_date(h[H_DATE]), notes=_clean(h[H_MEMO])[:500] or None,
-        family=c.family_of(_party_id(h)) if cust else None,
+        family=c.family_of(_party_id(h), h[H_PARTY]) if cust else None,
         gross=gross, combined_pct=_pct(bons, gross), value=to_money(gross - bons),
         tax_amount=to_money(_money(h[H_TAX])),
         cash_refund=to_money(_money(h[H_CASH])),

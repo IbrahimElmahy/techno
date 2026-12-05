@@ -14,6 +14,7 @@ import { useTableColumns } from '../components/ColumnSettings';
 import { useSectionParam } from '../components/useQueryTab';
 import ListToolbar, { useListFilter } from '../components/ListToolbar';
 import { TabModal } from '../components/TabModal';
+import { groupCustomerOptions } from '../utils/customerAccounts';
 
 interface CategoryMeta { category: string; label: string; system: boolean; }
 interface PageGroup { page: string; page_label: string; categories: CategoryMeta[]; }
@@ -410,9 +411,9 @@ function AccountRoutingCard() {
                 placeholder="الحساب الافتراضي"
                 onChange={(v) => save(r.role, v ?? null)}
                 onClear={() => save(r.role, null)}
-                options={accounts.map((a) => ({
+                options={groupCustomerOptions(accounts.map((a) => ({
                   value: a.id, label: a.name, search: a.code || '',
-                }))} filterOption={searchFilter} filterSort={searchRank}/>
+                })), accounts as any)} filterOption={searchFilter} filterSort={searchRank}/>
             ) },
           { title: '', key: 'warn',
             render: (_: unknown, r) => (r.nature_warning

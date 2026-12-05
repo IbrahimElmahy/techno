@@ -6,6 +6,7 @@ import { useFactoryBranchIds } from '../../components/useFactoryBranch';
 import { searchFilter, searchRank } from '../../utils/arabicSort';
 import type { Party } from './types';
 import { activeChoices, withInactiveTag } from '../../utils/active';
+import { groupCustomerOptions } from '../../utils/customerAccounts';
 
 export type PartyKind = 'customer' | 'employee' | 'branch' | 'supplier' | 'account';
 
@@ -131,9 +132,9 @@ export function PartyKindField({
       extra={extra}>
       <Select
         showSearch allowClear placeholder="اكتب اسم الحساب أو كوده"
-        options={activeChoices(accounts, currentAccount).map((a: any) => ({
+        options={groupCustomerOptions(activeChoices(accounts, currentAccount).map((a: any) => ({
           value: a.id, label: withInactiveTag(a.name ?? '', a), search: a.code ?? '',
-        }))}
+        })), accounts)}
         filterOption={searchFilter} filterSort={searchRank}
       />
     </Form.Item>

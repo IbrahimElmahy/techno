@@ -718,6 +718,12 @@ def update_customer(
 ) -> CustomerOut:
     c = _seen(db, customer_id, current)
     if body.name is not None:
+        if body.name != c.name:
+            try:
+                customer_service.assert_not_twin(db, name=body.name, branch_id=c.branch_id,
+                                                 customer_type=c.customer_type, exclude_id=c.id)
+            except customer_service.CustomerError as exc:
+                raise HTTPException(422, {"code": "validation", "message": str(exc)}) from exc
         c.name = body.name
     if body.phone is not None:
         c.phone = body.phone.strip() or None

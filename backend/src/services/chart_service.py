@@ -311,6 +311,20 @@ _OWNER_LABEL: dict[AccountType, str] = {
 }
 
 
+def customer_account_links(db: Session) -> dict[int, tuple[int, str, str | None]]:
+    from src.models.customer import Customer, CustomerAccount
+
+    return {int(a): (int(c), n, f) for a, c, n, f in db.execute(
+        select(CustomerAccount.account_id, Customer.id, Customer.name, CustomerAccount.family)
+        .join(Customer, Customer.id == CustomerAccount.customer_id))}
+
+
+def customer_account_label(link: tuple[int, str, str | None] | None) -> str | None:
+    if link is None or not link[1]:
+        return None
+    return f"{link[1]} — {link[2]}" if link[2] else link[1]
+
+
 def bulk_owner_names(db: Session, accounts: list[Account]) -> dict[int, str]:
     from src.models.customer import Customer, CustomerAccount
     from src.models.supplier import Supplier, SupplierAccount

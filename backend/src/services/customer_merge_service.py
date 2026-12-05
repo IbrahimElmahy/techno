@@ -29,12 +29,15 @@ class MergePair:
     merge_customer_id: int
     merge_name: str
     same_rep: bool
+    family: str = FAMILY_POLY
+    drop_accounts: bool = False
 
 
 @dataclass
 class MergePlan:
     pairs: list[MergePair] = field(default_factory=list)
     techno_only: list[tuple[int, str]] = field(default_factory=list)
+    suffix_only: list[tuple[int, str]] = field(default_factory=list)
     skipped: list[tuple[str, str]] = field(default_factory=list)
 
     def as_dict(self) -> dict:
@@ -43,9 +46,11 @@ class MergePlan:
                 {"base_name": p.base_name,
                  "keep": {"id": p.keep_customer_id, "name": p.keep_name},
                  "merge": {"id": p.merge_customer_id, "name": p.merge_name},
-                 "same_rep": p.same_rep}
+                 "same_rep": p.same_rep, "family": p.family,
+                 "drop_accounts": p.drop_accounts}
                 for p in self.pairs],
             "techno_only": [{"id": i, "name": n} for i, n in self.techno_only],
+            "suffix_only": [{"id": i, "name": n} for i, n in self.suffix_only],
             "skipped": [{"name": n, "reason": r} for n, r in self.skipped],
             "totals": {"pairs": len(self.pairs), "techno_only": len(self.techno_only),
                        "skipped": len(self.skipped)},
@@ -69,6 +74,49 @@ def match_key(name: str) -> str:
 def _digits(phone: str | None) -> str:
     d = re.sub(r"\D", "", phone or "")
     return d[-10:] if len(d) >= 8 else ""
+
+
+_SUFFIX_RX = re.compile(
+    r"^(?P<base>.+?)(?:\s+|(?=[(\[]))[(\[]?\s*(?P<suf>بولي|بولى|أبيض|ابيض|وايت)\s*[)\]]?$")
+SUFFIX_FAMILY = {"بولي": FAMILY_POLY, "بولى": FAMILY_POLY, "أبيض": FAMILY_WHITE,
+                 "ابيض": FAMILY_WHITE, "وايت": FAMILY_WHITE}
+
+
+def twin_parts(name: str | None) -> tuple[str, str] | None:
+    n = _normalise(name)
+    if not n or MERGED_MARK in n:
+        return None
+    if n.startswith(TECHNO_PREFIX):
+        base = _normalise(n[len(TECHNO_PREFIX):])
+        return (base, FAMILY_POLY) if base else None
+    m = _SUFFIX_RX.match(n)
+    if m is None:
+        return None
+    base = _normalise(m.group("base"))
+    return (base, SUFFIX_FAMILY[m.group("suf")]) if base else None
+
+
+def find_twin(db: Session, branch_id: int | None, name: str | None,
+              exclude_id: int | None = None) -> tuple[Customer, str] | None:
+    parts = twin_parts(name)
+    if parts is None:
+        return None
+    base, family = parts
+    key = match_key(base)
+    stmt = select(Customer).where(Customer.active.is_(True))
+    stmt = stmt.where(Customer.branch_id.is_(None) if branch_id is None
+                      else Customer.branch_id == branch_id)
+    hits = [c for c in db.scalars(stmt) if c.id != exclude_id and match_key(c.name) == key]
+    return (hits[0], family) if len(hits) == 1 else None
+
+
+def _line_counts(db: Session, account_ids) -> dict[int, int]:
+    ids = [int(i) for i in account_ids]
+    if not ids:
+        return {}
+    return {int(a): int(n) for a, n in db.execute(text(
+        "SELECT account_id, count(*) FROM ledger_line WHERE account_id = ANY(:ids) "
+        "GROUP BY account_id"), {"ids": ids})}
 
 
 _MERGED_RX = re.compile(re.escape(MERGED_MARK) + r"(\d+)\)")
@@ -111,25 +159,30 @@ def plan(db: Session) -> MergePlan:
     for cid, fam in db.execute(select(CustomerAccount.customer_id, CustomerAccount.family)):
         families.setdefault(cid, []).append(fam)
 
-    for c in customers:
-        name = _normalise(c.name)
-        if not name.startswith(TECHNO_PREFIX):
-            continue
-        base = _normalise(name[len(TECHNO_PREFIX):])
-        if not base:
-            out.skipped.append((c.name, "«تكنو» بلا اسم بعدها"))
-            continue
+    accounts_of: dict[int, list[int]] = {}
+    for cid, aid in db.execute(select(CustomerAccount.customer_id, CustomerAccount.account_id)):
+        accounts_of.setdefault(cid, []).append(aid)
 
-        candidates = by_name.get((c.branch_id, match_key(base)), [])
+    for c in customers:
+        parts = twin_parts(c.name)
+        if parts is None:
+            if _normalise(c.name).startswith(TECHNO_PREFIX):
+                out.skipped.append((c.name, "«تكنو» بلا اسم بعدها"))
+            continue
+        base, fam = parts
+        techno = _normalise(c.name).startswith(TECHNO_PREFIX)
+
+        candidates = [k for k in by_name.get((c.branch_id, match_key(base)), []) if k.id != c.id]
         if not candidates:
-            out.techno_only.append((c.id, c.name))
+            (out.techno_only if techno else out.suffix_only).append((c.id, c.name))
             continue
         if len(candidates) > 1:
             out.skipped.append((c.name, f"«{base}» متكرر {len(candidates)} مرات — يتطلب قراراً"))
             continue
 
         keep = candidates[0]
-        if keep.id == c.id:
+        if twin_parts(keep.name) is not None:
+            out.skipped.append((c.name, f"«{keep.name}» نفسه باسم خط — يتطلب قراراً"))
             continue
         p_keep, p_dupe = _digits(keep.phone), _digits(c.phone)
         if p_keep and p_dupe and p_keep != p_dupe:
@@ -137,22 +190,32 @@ def plan(db: Session) -> MergePlan:
                 (c.name, f"هاتف مختلف عن «{keep.name}» ({keep.phone} / {c.phone})"))
             continue
         keep_fams, dupe_fams = families.get(keep.id, []), families.get(c.id, [])
-        if FAMILY_POLY in keep_fams:
-            out.skipped.append((c.name, f"«{keep.name}» لديه حساب بولي بالفعل"))
-            continue
-        if len(dupe_fams) > 1 or any(f not in (None, FAMILY_POLY) for f in dupe_fams):
+        if len(dupe_fams) > 1 or any(f not in (None, fam) for f in dupe_fams):
             fams = " / ".join(f or "-" for f in dupe_fams)
             out.skipped.append((c.name, f"للمكرر حسابات ({fams})"))
+            continue
+        drop = False
+        if fam in keep_fams:
+            busy = sum(_line_counts(db, accounts_of.get(c.id, [])).values())
+            if busy:
+                out.skipped.append((c.name, f"«{keep.name}» لديه حساب {fam} بالفعل"
+                                            f" وحساب المكرر عليه {busy} سطر قيد"))
+                continue
+            drop = True
+        elif fam == FAMILY_WHITE and None in keep_fams:
+            out.skipped.append((c.name, f"حساب «{keep.name}» بلا نوع — يتطلب قراراً"))
             continue
         out.pairs.append(MergePair(
             base_name=base,
             keep_customer_id=keep.id, keep_name=keep.name,
             merge_customer_id=c.id, merge_name=c.name,
             same_rep=keep.rep_id == c.rep_id,
+            family=fam, drop_accounts=drop,
         ))
 
     out.pairs.sort(key=lambda p: p.base_name)
     out.techno_only.sort(key=lambda t: t[1])
+    out.suffix_only.sort(key=lambda t: t[1])
     return out
 
 
@@ -181,6 +244,8 @@ def apply(db: Session, *, dry_run: bool = True, limit: int | None = None,
     account_changes: list[dict] = []
     customer_changes: list[dict] = []
     moved: dict[int, int] = {}
+    moved_family: dict[int, str] = {}
+    dropped: list[CustomerAccount] = []
 
     for pair in p.pairs:
         keep = customers.get(pair.keep_customer_id)
@@ -189,17 +254,26 @@ def apply(db: Session, *, dry_run: bool = True, limit: int | None = None,
             p.skipped.append((pair.merge_name, "اختفى العميل بين التخطيط والتنفيذ"))
             continue
 
-        for acc in accounts_by_customer.get(keep.id, []):
-            if acc.family is None:
+        if pair.drop_accounts:
+            dupe_accs = accounts_by_customer.get(dupe.id, [])
+            if sum(_line_counts(db, [a.account_id for a in dupe_accs]).values()):
+                p.skipped.append((pair.merge_name, "حساب المكرر صار عليه قيود"))
+                continue
+            dropped.extend(dupe_accs)
+        else:
+            other = FAMILY_WHITE if pair.family == FAMILY_POLY else FAMILY_POLY
+            for acc in accounts_by_customer.get(keep.id, []):
+                if acc.family is None:
+                    account_changes.append({"id": acc.id, "customer_id": keep.id,
+                                            "family": other})
+            for acc in accounts_by_customer.get(dupe.id, []):
                 account_changes.append({"id": acc.id, "customer_id": keep.id,
-                                        "family": FAMILY_WHITE})
-        for acc in accounts_by_customer.get(dupe.id, []):
-            account_changes.append({"id": acc.id, "customer_id": keep.id,
-                                    "family": FAMILY_POLY})
+                                        "family": pair.family})
 
         customer_changes.append({"id": dupe.id, "active": False,
                                  "name": f"{dupe.name} {MERGED_MARK}{keep.id})"})
         moved[dupe.id] = keep.id
+        moved_family[dupe.id] = pair.family
 
     renamed = 0
     if RENAME_TECHNO_ONLY:
@@ -215,6 +289,13 @@ def apply(db: Session, *, dry_run: bool = True, limit: int | None = None,
                                             "family": FAMILY_POLY})
             renamed += 1
 
+    if dropped:
+        from src.models.ledger import Account
+        db.execute(update(Account).where(Account.id.in_([a.account_id for a in dropped]))
+                   .values(active=False))
+        for acc in dropped:
+            db.delete(acc)
+        db.flush()
     if account_changes:
         db.execute(update(CustomerAccount), account_changes)
     if customer_changes:
@@ -225,18 +306,24 @@ def apply(db: Session, *, dry_run: bool = True, limit: int | None = None,
             "address = COALESCE(NULLIF(k.address, ''), d.address) "
             "FROM customer d WHERE k.id = :keep AND d.id = :dupe"),
             {"keep": keep_id, "dupe": dupe_id})
-    families_tagged = tag_untagged_family(db, list(moved), FAMILY_POLY)
+    families_tagged: dict[str, int] = {}
+    for fam in {f for f in moved_family.values()}:
+        for k, n in tag_untagged_family(
+                db, [d for d, f in moved_family.items() if f == fam], fam).items():
+            families_tagged[k] = families_tagged.get(k, 0) + n
     documents_moved = _move_documents(db, moved)
     for pair in p.pairs:
         if pair.merge_customer_id in moved:
             _audit(db, actor_user_id, pair.merge_customer_id, pair.keep_customer_id,
-                   pair.merge_name, pair.keep_name, kind="pair")
+                   pair.merge_name, pair.keep_name,
+                   kind="pair-empty" if pair.drop_accounts else "pair")
 
     db.expire_all()
     done = p.as_dict()
     done["applied"] = True
     done["remaining"] = max(0, result["remaining"] - len(p.pairs) - renamed)
-    done["merged_now"] = len(p.pairs) + renamed
+    done["merged_now"] = len(moved) + renamed
+    done["accounts_closed"] = [a.account_id for a in dropped]
     done["documents_moved"] = documents_moved
     done["families_tagged"] = families_tagged
     return done

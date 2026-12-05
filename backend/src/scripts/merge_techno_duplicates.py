@@ -71,21 +71,25 @@ def run(*, execute: bool, actor: str | None) -> int:
         bal = _balances(db, [a.account_id for i in ids for a in accounts.get(i, [])])
 
         print("=" * 78)
-        print(f"  {'تنفيذ' if execute else 'عرض فقط'} — دمج «تكنو فلان» في «فلان»")
+        print(f"  {'تنفيذ' if execute else 'عرض فقط'} — دمج «تكنو فلان» و«فلان بولي» في «فلان»")
         print("=" * 78)
         print(f"\n[1] أزواج جديدة هتتدمج: {len(plan.pairs)}")
         for p in plan.pairs:
             keep, dupe = by_id[p.keep_customer_id], by_id[p.merge_customer_id]
             before, after = Counter(), Counter()
+            other = cms.FAMILY_WHITE if p.family == cms.FAMILY_POLY else cms.FAMILY_POLY
             for a in accounts.get(keep.id, []):
                 v = bal.get(a.account_id, Decimal("0"))
                 before[f"«{keep.name}»/{a.family or 'بدون'}"] += v
-                after[a.family or cms.FAMILY_WHITE] += v
+                after[a.family or other] += v
             for a in accounts.get(dupe.id, []):
                 v = bal.get(a.account_id, Decimal("0"))
                 before[f"«{dupe.name}»/{a.family or 'بدون'}"] += v
-                after[cms.FAMILY_POLY] += v
+                if not p.drop_accounts:
+                    after[p.family] += v
             rep = "" if p.same_rep else "   ← مندوب مختلف"
+            if p.drop_accounts:
+                rep += f"   ← عنده حساب {p.family} بالفعل؛ حساب المكرر فاضي ويتقفل"
             print(f"  • يفضل #{keep.id} {keep.code} «{keep.name}»  ←  يتقفل #{dupe.id} "
                   f"{dupe.code} «{dupe.name}»  [{keep.branch_id}]{rep}")
             print(f"      مستندات الباقي: {_fmt_refs(refs.get(keep.id, {}))}")
@@ -155,6 +159,9 @@ def run(*, execute: bool, actor: str | None) -> int:
             print("  • " + r)
         print(f"\n    «تكنو» شغّال من غير «فلان» في فرعه: {len(plan.techno_only)} "
               f"(منهم {company} باسم الشركة) — بيفضلوا زي ما هم، ده اسمهم عند a5.")
+        print(f"    اسم بخط (بولي/أبيض/وايت) من غير «فلان» في فرعه: {len(plan.suffix_only)}")
+        for cid, name in plan.suffix_only:
+            print(f"      - #{cid} «{name}» فرع {by_id[cid].branch_id}")
 
         if not execute:
             print("\nعرض فقط — مافيش حاجة اتكتبت. أضف --yes للتنفيذ.\n")
@@ -176,6 +183,7 @@ def run(*, execute: bool, actor: str | None) -> int:
             "(SELECT 1 FROM sales_invoice s WHERE s.customer_id = c.id)"),
             {"m": f"%{MERGED_MARK}%"}).scalar()
         db.commit()
+        print(f"✓ حسابات فاضية اتقفلت: {r1.get('accounts_closed') or []}")
         print(f"✓ اتدمج {r1.get('merged_now', 0)} زوج · مستندات اتنقلت: "
               f"{r1.get('documents_moved') or {}} · نوع اتحط: {r1.get('families_tagged') or {}}")
         print(f"✓ بواقي: {r2.get('leftovers', 0)} كارت · اتنقل: {r2.get('moved') or {}} · "

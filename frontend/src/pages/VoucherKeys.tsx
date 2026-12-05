@@ -15,6 +15,7 @@ import { TabModal } from '../components/TabModal';
 import VoucherKeyRunner, {
   KIND_COLORS, KIND_LABELS, VoucherKey, useRunnerWorld,
 } from '../components/VoucherKeyRunner';
+import { groupCustomerOptions } from '../utils/customerAccounts';
 
 interface Account {
   id: number;
@@ -55,13 +56,14 @@ const decodeSide = (v: string | undefined, side: 'debit' | 'credit') => {
 };
 
 function SideFields({
-  side, title, hint, mainOptions, subsOf, form, onChange,
+  side, title, hint, mainOptions, subsOf, accounts, form, onChange,
 }: {
   side: 'debit' | 'credit';
   title: string;
   hint: string;
   mainOptions: { label: string; options: { value: string; label: string }[] }[];
   subsOf: (main?: string) => { value: number; label: string }[];
+  accounts: Account[];
   form: any;
   onChange: () => void;
 }) {
@@ -85,7 +87,7 @@ function SideFields({
                 }} filterOption={searchFilter} filterSort={searchRank}/>
             </Form.Item>
             <Form.Item name={`${side}_sub`} style={{ marginBottom: 14 }}>
-              <Select showSearch allowClear options={subs}
+              <Select showSearch allowClear options={groupCustomerOptions(subs, accounts)}
                 disabled={!!why}
                 placeholder={why || 'حساب فرعي (اختياري)'}
                 onChange={onChange} filterOption={searchFilter} filterSort={searchRank}/>
@@ -375,7 +377,7 @@ export default function VoucherKeys() {
 
           <SideFields
             side="debit" title="الطرف المدين" hint="المستلِم"
-            mainOptions={mainOptions} subsOf={subsOf} form={form} onChange={refreshPreview} />
+            mainOptions={mainOptions} subsOf={subsOf} accounts={accounts} form={form} onChange={refreshPreview} />
 
           <div style={{ textAlign: 'center', marginBottom: 8 }}>
             <Button size="small" icon={<SwapOutlined />} onClick={swapSides}>عكس الاتجاه</Button>
@@ -383,7 +385,7 @@ export default function VoucherKeys() {
 
           <SideFields
             side="credit" title="الطرف الدائن" hint="المسلِّم"
-            mainOptions={mainOptions} subsOf={subsOf} form={form} onChange={refreshPreview} />
+            mainOptions={mainOptions} subsOf={subsOf} accounts={accounts} form={form} onChange={refreshPreview} />
 
           {preview && (
             <Alert

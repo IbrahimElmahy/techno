@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PAGE_SIZE, PAGE_SIZE_OPTIONS } from '../../utils/pagination';
 import { searchFilter, searchRank } from '../../utils/arabicSort';
+import { customerAccountLabel, groupCustomerOptions } from '../../utils/customerAccounts';
 import {
   Button, Card, Col, DatePicker, Descriptions, Divider, Empty, Form, Input, Modal, Row, Select, Space, Switch, Tabs, Tag, Tooltip, message, Radio,
   Table as AntTable,
@@ -106,8 +107,11 @@ export default function JournalTab() {
 
   const acctLabel = (id: number) => {
     const a = leaves.find((x) => x.id === id);
-    return a ? String(a.name ?? a.id) : `حساب #${id}`;
+    return a ? (customerAccountLabel(a as any) ?? String(a.name ?? a.id)) : `حساب #${id}`;
   };
+  const leafOptions = useMemo(() => groupCustomerOptions(
+    leaves.map((a) => ({ value: a.id, label: String(a.name ?? a.id), search: a.code ?? '' })),
+    leaves as any), [leaves]);
   const ccLabel = (id: number | null | undefined) => {
     if (!id) return null;
     const c = costCenters.find((x) => x.id === id);
@@ -664,7 +668,7 @@ export default function JournalTab() {
               <Col span={9}>
                 <Select placeholder="الحساب" style={{ width: '100%' }} showSearch
                   value={l.account_id} onChange={(v) => setLine(l.key, 'account_id', v)}
-                  options={leaves.map((a) => ({ value: a.id, label: String(a.name ?? a.id), search: a.code ?? '' }))} filterOption={searchFilter} filterSort={searchRank}/>
+                  options={leafOptions} filterOption={searchFilter} filterSort={searchRank}/>
               </Col>
               <Col span={5}>
                 <Select value={l.direction} style={{ width: '100%' }}
@@ -798,7 +802,7 @@ export default function JournalTab() {
                 <Select placeholder="الحساب" style={{ width: '100%' }} showSearch
                   value={l.account_id}
                   onChange={(v) => setOpenLines(openLines.map((x) => x.key === l.key ? { ...x, account_id: v } : x))}
-                  options={leaves.map((a) => ({ value: a.id, label: String(a.name ?? a.id), search: a.code ?? '' }))} filterOption={searchFilter} filterSort={searchRank}/>
+                  options={leafOptions} filterOption={searchFilter} filterSort={searchRank}/>
               </Col>
               <Col span={8}>
                 <InputNumber min={0.01} style={{ width: '100%' }} placeholder="المبلغ" value={l.amount}

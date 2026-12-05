@@ -17,6 +17,7 @@ import { printReport, type PrintColumn } from '../print/reportSheet';
 import { LEDGER_PRESETS, type LedgerDim, type LedgerPreset } from './ledgerAnalysisPresets';
 import { REPORT_TOPICS, useLiveRefresh } from '../utils/live';
 import { usePersistentState, useUpdateEffect } from '../utils/persistentState';
+import { groupCustomerOptions } from '../utils/customerAccounts';
 
 type Row = Record<string, any>;
 
@@ -199,8 +200,8 @@ export default function LedgerAnalysis() {
     return types.length ? all.filter((a: any) => types.includes(a.account_type)) : all;
   }, [lists.accounts, JSON.stringify(f.account_type)]);
   usePrune(f, setF, 'account_id', accountList);
-  const accountOptions = useMemo(() => accountList
-    .map((a: any) => ({ value: a.id, label: a.name, search: a.code || '' })), [accountList]);
+  const accountOptions = useMemo(() => groupCustomerOptions(accountList
+    .map((a: any) => ({ value: a.id, label: a.name, search: a.code || '' })), accountList), [accountList]);
 
   return (
     <ListPage

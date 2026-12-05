@@ -13,7 +13,7 @@ from src.models.customer import Customer
 from src.models.org import Branch, Territory
 from src.models.role import Role, RoleName
 from src.models.user import User
-from src.services.customer_merge_service import match_key
+from src.services.customer_merge_service import match_key, twin_parts
 
 SOURCES = {
     "a5cust_aliaa2026.tsv": ("العلياء", "AL-"),
@@ -21,7 +21,6 @@ SOURCES = {
 }
 
 TRADER = "trader"
-TECHNO_PREFIX = "تكنو "
 KEEP_TYPES = {"employee", "internal", "showroom", "company", "establishment", "other"}
 WRONG_TYPES = {"owner", "plumber"}
 
@@ -103,8 +102,9 @@ def run(folder: str, *, execute: bool) -> None:
                         notes[f"مندوب a5 مالوش يوزر: {rep_raw}"] += 1
 
                 c = by_code.get(code)
-                if name.startswith(TECHNO_PREFIX):
-                    twin = by_name.get((branch.id, match_key(name[len(TECHNO_PREFIX):])))
+                parts = twin_parts(name)
+                if parts is not None:
+                    twin = by_name.get((branch.id, match_key(parts[0])))
                     if twin is not None and (c is None or c.id != twin.id):
                         poly.append((code, name, twin))
                         if c is None:

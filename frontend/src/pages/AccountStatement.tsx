@@ -3,6 +3,7 @@ import { PAGE_SIZE } from '../utils/pagination';
 import { useActiveIds, type ActiveKind } from '../utils/activeIds';
 import ShareButton from '../components/ShareButton';
 import { searchFilter, searchRank, compareArabic } from '../utils/arabicSort';
+import { oneOptionPerCustomer } from '../utils/customerAccounts';
 import {
   Alert, Button, Checkbox, Descriptions, Empty, Input, Segmented, Select,
   Space, Spin, Tag, message,
@@ -436,8 +437,10 @@ export default function AccountStatement() {
     return (onlyToday || !range[0] ? [null, range[1]] : range) as [Dayjs | null, Dayjs | null];
   }, [range]);
   const activeOf = useActiveIds(balanceRange, ACCOUNT_KINDS);
-  const subOptions = useMemo(() => {
-    const base = activeOf('accounts', visibleAccounts, (a: any) => a.id, accountId).map(accountOption);
+  const subPick = useMemo(() => {
+    const picked = oneOptionPerCustomer(
+      activeOf('accounts', visibleAccounts, (a: any) => a.id, accountId).map(accountOption), accounts);
+    const base = picked.options;
     const count = new Map<string, number>();
     base.forEach((o) => count.set(o.label, (count.get(o.label) ?? 0) + 1));
     const withBranch = base.map((o) => (count.get(o.label)! > 1 && branchOfCode(o.code)
@@ -449,9 +452,16 @@ export default function AccountStatement() {
       const pid = byId.get(id)?.parent_id;
       return pid ? (byId.get(pid)?.name || '') : '';
     };
-    return withBranch.map((o) => (again.get(o.label)! > 1 && parentName(o.value)
-      ? { ...o, label: `${o.label} — ${parentName(o.value)}` } : o));
+    return {
+      options: withBranch.map((o) => (again.get(o.label)! > 1 && parentName(o.value)
+        ? { ...o, label: `${o.label} — ${parentName(o.value)}` } : o)),
+      shownAs: picked.shownAs,
+    };
   }, [visibleAccounts, accounts, activeOf, accountId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pickAccount = (v: number | undefined) => {
+    setAccountId(v);
+    if (v != null && accounts.find((a: any) => a.id === v)?.customer_id) setAllCustomerAccounts(true);
+  };
 
   useEffect(() => {
     if (!accountId || mainKey || !accounts.length) return;
@@ -1314,9 +1324,10 @@ export default function AccountStatement() {
             className="sl-f-account"
             showSearch
             placeholder={mainKey ? 'الكل (كشف مجمّع) — أو اختر حساباً' : 'اختر الحساب'}
-            value={accountId} onChange={setAccountId} allowClear
+            value={accountId != null ? (subPick.shownAs.get(accountId) ?? accountId) : undefined}
+            onChange={pickAccount} allowClear
             popupMatchSelectWidth={false} popupClassName="sl-account-popup" optionRender={renderAccountOption}
-            options={subOptions} filterOption={searchFilter} filterSort={searchRank}/>
+            options={subPick.options} filterOption={searchFilter} filterSort={searchRank}/>
         </>)}
         <DateRangeFilter
           className="sl-f-dates"

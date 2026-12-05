@@ -55,7 +55,11 @@ def _effective_date(entry: LedgerEntry) -> date:
     return entry.entry_date or entry.created_at.date()
 
 
-def _account_label(db: Session, acc: Account) -> str | None:
+def _account_label(db: Session, acc: Account,
+                   links: dict | None = None) -> str | None:
+    shown = chart_service.customer_account_label((links or {}).get(acc.id))
+    if shown:
+        return shown
     if acc.name:
         return acc.name
     if acc.owner_ref is not None:
@@ -103,6 +107,7 @@ def trial_balance(
     cost_center_id: int | None = None,
 ) -> TrialBalanceResult:
     _accounts = db.scalars(select(Account)).all()
+    links = chart_service.customer_account_links(db)
     eff = func.coalesce(LedgerEntry.entry_date, cast(LedgerEntry.created_at, Date))
     debit = case((LedgerLine.direction == Direction.debit, LedgerLine.amount), else_=0)
     credit = case((LedgerLine.direction == Direction.debit, 0), else_=LedgerLine.amount)
@@ -151,7 +156,7 @@ def trial_balance(
         row = TrialBalanceRow(
             account_id=account_id,
             code=acc.code,
-            name=_account_label(db, acc),
+            name=_account_label(db, acc, links),
             is_postable=True,
             opening=to_money(b.opening * sign),
             period_debit=to_money(b.period_debit),
@@ -228,6 +233,7 @@ def trial_balance_tree(
     cost_center_id: int | None = None,
 ) -> dict:
     accounts = {a.id: a for a in db.scalars(select(Account)).all()}
+    links = chart_service.customer_account_links(db)
     by_code = {a.code: a.id for a in accounts.values() if a.code}
 
     def parent_of(acc: Account) -> int | None:
@@ -262,7 +268,7 @@ def trial_balance_tree(
     def node(acc: Account) -> dict:
         n = nodes.get(acc.id)
         if n is None:
-            n = {"account_id": acc.id, "code": acc.code, "name": _account_label(db, acc),
+            n = {"account_id": acc.id, "code": acc.code, "name": _account_label(db, acc, links),
                  "opening": ZERO, "debit": ZERO, "credit": ZERO, "kids": {}, "own": False}
             nodes[acc.id] = n
         return n

@@ -11,6 +11,7 @@ import { searchFilter } from '../../utils/arabicSort';
 import {
   type Asset, METHOD_OPTIONS, USAGE_LABELS, errMsg, needsLife,
 } from './shared';
+import { groupCustomerOptions } from '../../utils/customerAccounts';
 
 export function RunDepreciationModal({ open, onClose, onDone, branchName }: {
   open: boolean; onClose: () => void; onDone: () => void;
@@ -212,7 +213,8 @@ export function RevalueModal({ asset, open, onClose, onDone }: {
           <Form.Item name="counter_account_id" label="الحساب الدائن (المورد أو الخزينة أو غيرهما)"
             rules={[{ required: true, message: 'اختر الحساب' }]}>
             <Select showSearch filterOption={searchFilter} placeholder="اختر الحساب"
-              options={accounts.map((a) => ({ value: a.id, label: a.name, search: a.code || '' }))} />
+              options={groupCustomerOptions(
+                accounts.map((a) => ({ value: a.id, label: a.name, search: a.code || '' })), accounts as any)} />
           </Form.Item>
         )}
         <Form.Item name="reason" label="السبب" rules={[{ required: true, message: 'اكتب السبب' }]}>
