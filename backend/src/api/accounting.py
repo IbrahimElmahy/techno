@@ -84,6 +84,7 @@ class AccountOut(BaseModel):
     children: list[AccountOut] | None = None
     owner_name: str | None = None
     owner_group: str | None = None
+    employee: bool = False
 
 
 class AccountCreate(BaseModel):
@@ -372,9 +373,25 @@ def list_accounts(
         for a in sorted(scope, key=lambda x: x.code or ""):
             if a.parent_id is not None:
                 kids_by_parent.setdefault(a.parent_id, []).append(a)
-    return [_account_out(db, a, with_children=tree, owner_names=owner_names,
-                         balances=balances, kids_by_parent=kids_by_parent)
-            for a in accounts]
+    out = [_account_out(db, a, with_children=tree, owner_names=owner_names,
+                        balances=balances, kids_by_parent=kids_by_parent)
+           for a in accounts]
+    if not tree:
+        staff = _employee_account_ids(db)
+        for row in out:
+            row.employee = row.id in staff
+    return out
+
+
+def _employee_account_ids(db: Session) -> set[int]:
+    def key(name: str | None, branch_id: int | None) -> tuple:
+        return " ".join((name or "").split()), branch_id
+
+    people = {key(n, b) for n, b in db.execute(select(Employee.name, Employee.branch_id)).all()}
+    return {a_id for a_id, name, branch_id in db.execute(
+        select(Account.id, Account.name, Account.branch_id)
+        .where(Account.nature == AccountNature.expense, Account.is_postable.is_(True))).all()
+        if key(name, branch_id) in people}
 
 
 @router.get("/accounts/stopped-employees", response_model=list[int])

@@ -93,14 +93,14 @@ function gaTree(allAccounts: ExpenseAccount[], allGroups: ExpenseAccount[]) {
   return trees;
 }
 
-export function expenseAccountsOf<T extends { id: number; parent_id?: number | null; nature?: string | null }>(all: T[]): T[] {
+export function expenseAccountsOf<T extends { id: number; parent_id?: number | null; nature?: string | null; employee?: boolean }>(all: T[]): T[] {
   const byId = new Map(all.map((a) => [a.id, a]));
   const rootOf = (a: T) => {
     let cur = a;
     for (let i = 0; i < 12 && cur.parent_id && byId.has(cur.parent_id); i += 1) cur = byId.get(cur.parent_id)!;
     return cur;
   };
-  return all.filter((a) => a.nature === 'expense' && rootOf(a).nature === 'expense');
+  return all.filter((a) => a.nature === 'expense' && !a.employee && rootOf(a).nature === 'expense');
 }
 
 export function expenseAccountOptions(all: any[]) {
