@@ -3,7 +3,7 @@ import { PAGE_SIZE } from '../utils/pagination';
 import { useActiveIds, type ActiveKind } from '../utils/activeIds';
 import ShareButton from '../components/ShareButton';
 import { searchFilter, searchRank, compareArabic } from '../utils/arabicSort';
-import { oneOptionPerCustomer } from '../utils/customerAccounts';
+import { customerAccountLabel, oneOptionPerCustomer } from '../utils/customerAccounts';
 import {
   Alert, Button, Checkbox, Descriptions, Empty, Input, Segmented, Select,
   Space, Spin, Tag, message,
@@ -492,6 +492,10 @@ export default function AccountStatement() {
       .filter((f) => !!f.family)
       .map((f) => [f.account_id, f.family as string])), [statement]);
   const multiAccount = new Set(lines.map((l) => l.account_id).filter(Boolean)).size > 1;
+  const accountById = useMemo(() => new Map<number, any>(accounts.map((a: any) => [a.id, a])), [accounts]);
+  const subName = (l: StatementLine): string | null => (l.account_id != null
+    ? customerAccountLabel(accountById.get(l.account_id)) ?? l.account_name ?? null
+    : l.account_name ?? null);
   const summaries: AccountSummary[] = statement?.account_summaries ?? [];
   const multiScope = subject === 'account' && (grouped || multiAccount || summaries.length > 1);
   const groupMode = groupBy === 'account' && !multiScope ? 'none' : groupBy;
@@ -769,10 +773,10 @@ export default function AccountStatement() {
     }] : []),
     ...(grouped || multiAccount ? [{
       title: 'الحساب الفرعي', dataIndex: 'account_name', width: 180, ellipsis: true,
-      ...textColumn(lines, (l: StatementLine) => l.account_name),
+      ...textColumn(lines, (l: StatementLine) => subName(l)),
       render: (v: string | null, l: StatementLine) => {
         const fam = l.account_id != null ? familyByAccount.get(l.account_id) : undefined;
-        const label = fam ? `حساب ${fam}` : (v ?? `#${l.account_id}`);
+        const label = fam ? `حساب ${fam}` : (subName(l) ?? v ?? `#${l.account_id}`);
         return l.account_id ? <a onClick={() => openAccount(l.account_id!)}>{label}</a> : (v ?? '-');
       },
     }] : []),
@@ -921,7 +925,7 @@ export default function AccountStatement() {
       case 'entry_date': return { title: 'التاريخ', value: (l) => String(l.entry_date || '').slice(0, 10) };
       case 'entry_type': return { title: 'النوع', value: (l) => entryTypeLabel(l.entry_type) };
       case 'invoice_type': return { title: 'نوع الفاتورة', value: (l) => l.invoice_type ?? '' };
-      case 'account_name': return { title: 'الحساب الفرعي', value: (l) => l.account_name ?? '' };
+      case 'account_name': return { title: 'الحساب الفرعي', value: (l) => subName(l) ?? '' };
       case 'description':
         return {
           title: 'البيان',
