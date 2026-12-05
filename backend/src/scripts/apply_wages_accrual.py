@@ -26,7 +26,6 @@ DEPARTMENT_ACCOUNT = {
     2: {"الادارة": "AL-A5S-1000", "خدمه العملاء": "AL-A5S-1001", None: "AL-A5S-111"},
     3: {"الإنتاج": "FC-A5S-140", "الجودة": "FC-A5S-140", None: "FC-A5S-112"},
 }
-FIRST_PAYROLL_PERIOD = (2026, 12)
 ENTRY_TYPE = "wages_accrual"
 ACTOR = 1
 
@@ -151,8 +150,9 @@ def repoint_runs(db, wages: dict[int, Account]) -> None:
 
 
 def accrue(db, wages: dict[int, Account], until: date) -> list[tuple]:
-    posted = {(r.branch_id, (r.year, r.month)) for r in db.scalars(
-        select(PayrollRun).where(PayrollRun.status == PayrollRunStatus.posted))}
+    unpaid = {(r.branch_id, (r.year, r.month)) for r in db.scalars(
+        select(PayrollRun).join(PayrollLine, PayrollLine.run_id == PayrollRun.id).where(
+            PayrollRun.status == PayrollRunStatus.posted, PayrollLine.paid.is_(False)))}
     grouped: dict[tuple, dict] = defaultdict(lambda: defaultdict(lambda: ZERO))
     for (branch, period, party, centre), amount in sources(db, wages, until).items():
         grouped[(branch, period)][(party, centre)] += amount
@@ -162,7 +162,7 @@ def accrue(db, wages: dict[int, Account], until: date) -> list[tuple]:
     report = []
     for (branch, period), parts in sorted(grouped.items()):
         total = to_money(sum(parts.values(), ZERO))
-        if period >= FIRST_PAYROLL_PERIOD or (branch, period) in posted:
+        if _end(period) > until or (branch, period) in unpaid:
             report.append((branch, period, total, None))
             continue
         label = f"استحقاق أجور {_label(period)}"
@@ -202,7 +202,7 @@ def run(execute: bool, until: date) -> None:
         print(f"سطور صرف اتنقلت لأجور مستحقة: {move_payments(db, wages)}")
         repoint_runs(db, wages)
         for branch, period, total, entry_id in accrue(db, wages, until):
-            note = f"قيد {entry_id}" if entry_id else "من المرتبات المرحّلة"
+            note = f"قيد {entry_id}" if entry_id else "اتساب: الشهر لم ينته أو مرتباته لم تُصرف"
             print(f"  فرع {branch} {_label(period)}: {total:>14,} — {note}")
         for b, bal in balances(db, wages).items():
             print(f"رصيد أجور مستحقة فرع {b}: {bal:,}")
