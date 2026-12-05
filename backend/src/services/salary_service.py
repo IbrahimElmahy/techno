@@ -1080,8 +1080,9 @@ def pay(db: Session, *, run_id: int, actor_user_id: int, treasury_id: int | None
     entry = ledger_service.post_entry(
         db, entry_type="payroll_payment", actor_user_id=actor_user_id,
         entry_date=pay_date or date.today(), branch_id=run.branch_id, description=label,
-        lines=[LineInput(payroll_service.wages_payable(db, run.branch_id).id, Direction.debit,
-                         total, statement=label),
+        lines=[*payroll_service.wages_lines(
+                   db, payroll_service.net_by_salary_account(db, lines, run.branch_id),
+                   run.branch_id, Direction.debit, label),
                LineInput(cash_account_id, Direction.credit, total, statement=label)],
     )
     for line in lines:

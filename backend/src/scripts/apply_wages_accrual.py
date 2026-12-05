@@ -15,6 +15,7 @@ from src.models.hr_payroll_run import PayrollLine, PayrollRun, PayrollRunStatus
 from src.models.ledger import Account, Direction, LedgerEntry, LedgerLine
 from src.models.treasury import Treasury
 from src.models.voucher import Voucher
+from src.scripts.split_wages_payable import split_line
 from src.services import audit_service, ledger_service, payroll_service, secure_hash_service
 from src.services.document_edit_service import _drop_entry
 from src.services.ledger_service import LineInput
@@ -83,17 +84,25 @@ def move_payments(db, wages: dict[int, Account]) -> int:
         if secure_hash_service.is_hashed(entry):
             print(f"  ! القيد {entry.id} مُجزّأ — اتساب")
             continue
-        target = wages.get(salary[line.account_id].branch_id)
-        if target is None:
+        branch = salary[line.account_id].branch_id
+        if branch not in wages:
             continue
-        line.account_id = target.id
+        line.account_id = payroll_service.wages_payable_for(db, line.account_id, branch).id
         moved += 1
     db.flush()
     return moved
 
 
+def _payables(db, wages: dict[int, Account]) -> dict[int, int]:
+    out = {a.id: b for b, a in wages.items()}
+    for b, a in wages.items():
+        for kid in db.scalars(select(Account.id).where(Account.parent_id == a.id)):
+            out[kid] = b
+    return out
+
+
 def sources(db, wages: dict[int, Account], until: date) -> dict:
-    by_wages = {a.id: b for b, a in wages.items()}
+    by_wages = _payables(db, wages)
     out: dict[tuple, Decimal] = defaultdict(lambda: ZERO)
     rows = db.execute(
         select(LedgerLine, LedgerEntry, Voucher.party_account_id)
@@ -121,8 +130,16 @@ def repoint_runs(db, wages: dict[int, Account]) -> None:
         entry_ids = {run.accrual_entry_id} | set(db.scalars(select(PayrollLine.payment_entry_id).where(
             PayrollLine.run_id == run.id, PayrollLine.payment_entry_id.is_not(None))))
         for ln in db.scalars(select(LedgerLine).where(LedgerLine.entry_id.in_(list(entry_ids)),
-                                                       LedgerLine.account_id == payable)):
-            ln.account_id = target.id
+                                                       LedgerLine.account_id == payable)).all():
+            paid = select(PayrollLine).where(PayrollLine.run_id == run.id)
+            if ln.entry_id != run.accrual_entry_id:
+                paid = paid.where(PayrollLine.payment_entry_id == ln.entry_id)
+            parts = payroll_service.net_by_salary_account(db, db.scalars(paid).all(),
+                                                          run.branch_id)
+            if to_money(sum(parts.values(), ZERO)) != to_money(Decimal(str(ln.amount))):
+                print(f"  ! {run.document_number}: الصافي مختلف عن القيد {ln.entry_id} — اتساب")
+                continue
+            split_line(db, ln, parts, run.branch_id)
         expense = db.scalars(select(LedgerLine).where(LedgerLine.entry_id == run.accrual_entry_id,
                                                       LedgerLine.account_id == generic)).all()
         if not expense:
@@ -149,33 +166,36 @@ def repoint_runs(db, wages: dict[int, Account]) -> None:
         print(f"  {run.document_number}: اتوزّع على {len(split)} حساب مرتب")
 
 
-def accrue(db, wages: dict[int, Account], until: date) -> list[tuple]:
+def accrue(db, wages: dict[int, Account], until: date, through: tuple | None) -> list[tuple]:
     unpaid = {(r.branch_id, (r.year, r.month)) for r in db.scalars(
         select(PayrollRun).join(PayrollLine, PayrollLine.run_id == PayrollRun.id).where(
             PayrollRun.status == PayrollRunStatus.posted, PayrollLine.paid.is_(False)))}
     grouped: dict[tuple, dict] = defaultdict(lambda: defaultdict(lambda: ZERO))
     for (branch, period, party, centre), amount in sources(db, wages, until).items():
         grouped[(branch, period)][(party, centre)] += amount
+    applied: dict[int, tuple[int, int]] = {}
     for entry in db.scalars(select(LedgerEntry).where(LedgerEntry.entry_type == ENTRY_TYPE)).all():
+        month = (entry.entry_date.year, entry.entry_date.month)
+        applied[entry.branch_id] = max(applied.get(entry.branch_id, month), month)
         _drop_entry(db, entry.id)
     db.flush()
     report = []
     for (branch, period), parts in sorted(grouped.items()):
         total = to_money(sum(parts.values(), ZERO))
-        if _end(period) > until or (branch, period) in unpaid:
+        last = through or applied.get(branch)
+        if _end(period) > until or last is None or period > last or (branch, period) in unpaid:
             report.append((branch, period, total, None))
             continue
         label = f"استحقاق أجور {_label(period)}"
         lines = []
+        by_party: dict[int, Decimal] = defaultdict(lambda: ZERO)
         for (party, centre), amount in parts.items():
             amount = to_money(amount)
             if amount:
                 lines.append(LineInput(party, Direction.debit if amount > 0 else Direction.credit,
                                        abs(amount), statement=label, cost_center_id=centre))
-        if total:
-            lines.append(LineInput(wages[branch].id,
-                                   Direction.credit if total > 0 else Direction.debit,
-                                   abs(total), statement=label))
+                by_party[party] += amount
+        lines.extend(payroll_service.wages_lines(db, by_party, branch, Direction.credit, label))
         if not lines:
             continue
         e = ledger_service.post_entry(db, entry_type=ENTRY_TYPE, actor_user_id=ACTOR,
@@ -186,23 +206,21 @@ def accrue(db, wages: dict[int, Account], until: date) -> list[tuple]:
 
 
 def balances(db, wages: dict[int, Account]) -> dict[int, Decimal]:
-    out = {}
-    for b, acc in wages.items():
-        total = ZERO
-        for ln in db.scalars(select(LedgerLine).where(LedgerLine.account_id == acc.id)):
-            total += Decimal(str(ln.amount)) * (1 if ln.direction == Direction.credit else -1)
-        out[b] = to_money(total)
-    return out
+    out = {b: ZERO for b in wages}
+    for acc_id, b in _payables(db, wages).items():
+        for ln in db.scalars(select(LedgerLine).where(LedgerLine.account_id == acc_id)):
+            out[b] += Decimal(str(ln.amount)) * (1 if ln.direction == Direction.credit else -1)
+    return {b: to_money(v) for b, v in out.items()}
 
 
-def run(execute: bool, until: date) -> None:
+def run(execute: bool, until: date, through: tuple | None) -> None:
     db = SessionLocal()
     try:
         wages = setup(db)
         print(f"سطور صرف اتنقلت لأجور مستحقة: {move_payments(db, wages)}")
         repoint_runs(db, wages)
-        for branch, period, total, entry_id in accrue(db, wages, until):
-            note = f"قيد {entry_id}" if entry_id else "اتساب: الشهر لم ينته أو مرتباته لم تُصرف"
+        for branch, period, total, entry_id in accrue(db, wages, until, through):
+            note = f"قيد {entry_id}" if entry_id else "اتساب: بعد الحد أو مرتباته لم تُصرف"
             print(f"  فرع {branch} {_label(period)}: {total:>14,} — {note}")
         for b, bal in balances(db, wages).items():
             print(f"رصيد أجور مستحقة فرع {b}: {bal:,}")
@@ -222,9 +240,11 @@ def run(execute: bool, until: date) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description="استحقاق الأجور: الصرف من أجور مستحقة وقيد استحقاق لكل شهر")
     ap.add_argument("--until", default=str(date.today()))
+    ap.add_argument("--through")
     ap.add_argument("--yes", action="store_true")
     a = ap.parse_args()
-    run(a.yes, date.fromisoformat(a.until))
+    through = tuple(int(x) for x in a.through.split("-")) if a.through else None
+    run(a.yes, date.fromisoformat(a.until), through)
 
 
 if __name__ == "__main__":

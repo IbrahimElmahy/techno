@@ -101,11 +101,75 @@ def _creditors_head(db: Session, branch_id: int | None):
         Account.is_postable.is_(False)).order_by(Account.id))
 
 
-def wages_payable(db: Session, branch_id: int | None):
+def _wages_head(db: Session, branch_id: int | None):
     head = _creditors_head(db, branch_id)
     if head is None:
-        return accounts(db)["salaries_payable"]
+        return None
     return _branch_account(db, head, "01", WAGES_NAME, AccountNature.liability, Direction.credit)
+
+
+def wages_payable(db: Session, branch_id: int | None):
+    return _wages_head(db, branch_id) or accounts(db)["salaries_payable"]
+
+
+def _next_child_code(db: Session, head) -> str:
+    from src.models.ledger import Account
+
+    prefix = f"{head.code}-"
+    used = {c[len(prefix):] for c in db.scalars(select(Account.code).where(
+        Account.parent_id == head.id)) if c and c.startswith(prefix)}
+    n = max((int(x) for x in used if x.isdigit()), default=0) + 1
+    while db.scalar(select(Account.id).where(Account.code == f"{prefix}{n:02d}")) is not None:
+        n += 1
+    return f"{prefix}{n:02d}"
+
+
+def wages_payable_for(db: Session, salary_account_id: int | None, branch_id: int | None = None):
+    from src.models.ledger import Account, AccountType, LedgerLine
+
+    salary = db.get(Account, salary_account_id) if salary_account_id else None
+    head = _wages_head(db, salary.branch_id if salary is not None and salary.branch_id
+                       else branch_id)
+    if head is None or salary is None:
+        return accounts(db)["salaries_payable"]
+    child = db.scalar(select(Account).where(
+        Account.parent_id == head.id, Account.salary_account_id == salary.id
+    ).order_by(Account.id))
+    if child is not None:
+        return child
+    if head.is_postable and db.scalar(
+            select(LedgerLine.id).where(LedgerLine.account_id == head.id).limit(1)) is None:
+        head.is_postable = False
+    child = Account(
+        account_type=AccountType.user_defined, normal_side=Direction.credit,
+        code=_next_child_code(db, head), name=f"{WAGES_NAME} {salary.name or ''}".strip(),
+        nature=AccountNature.liability, is_postable=True, is_system=True, parent_id=head.id,
+        branch_id=head.branch_id, salary_account_id=salary.id,
+    )
+    db.add(child)
+    db.flush()
+    return child
+
+
+def net_by_salary_account(db: Session, lines, branch_id: int | None) -> dict[int, Decimal]:
+    out: dict[int, Decimal] = {}
+    for x in lines:
+        key = salary_account_id(db, db.get(Employee, x.employee_id), branch_id)
+        out[key] = to_money(out.get(key, ZERO) + Decimal(str(x.net or 0)))
+    return out
+
+
+def wages_lines(db: Session, parts: dict[int, Decimal], branch_id: int | None,
+                side: Direction, statement: str) -> list[LineInput]:
+    other = Direction.debit if side == Direction.credit else Direction.credit
+    out = []
+    for account_id, amount in parts.items():
+        amount = to_money(amount)
+        if amount:
+            out.append(LineInput(wages_payable_for(db, account_id, branch_id).id,
+                                 side if amount > 0 else other, abs(amount),
+                                 statement=statement))
+    return out
 
 
 def insurance_payable(db: Session, branch_id: int | None):
@@ -143,7 +207,7 @@ def salary_account_id(db: Session, employee: Employee | None, branch_id: int | N
 def expense_side(db: Session, account) -> int:
     if account is None or not getattr(account, "is_salary", False):
         return account.id
-    return wages_payable(db, account.branch_id).id
+    return wages_payable_for(db, account.id, account.branch_id).id
 
 
 def _period_end(year: int, month: int) -> date:
@@ -203,8 +267,8 @@ def post_run(db: Session, *, run_id: int, actor_user_id: int) -> dict:
                                      employer,
                                      statement="حصة الشركة في التأمينات"))
     if net:
-        entry_lines.append(LineInput(wages_payable(db, run.branch_id).id, Direction.credit, net,
-                                     statement="صافي المرتبات"))
+        entry_lines.extend(wages_lines(db, net_by_salary_account(db, lines, run.branch_id),
+                                       run.branch_id, Direction.credit, "صافي المرتبات"))
     if employee_ins + employer:
         entry_lines.append(LineInput(insurance_payable(db, run.branch_id).id, Direction.credit,
                                      to_money(employee_ins + employer),
@@ -376,8 +440,8 @@ def pay_run(
         entry_date=pay_date or date.today(), branch_id=run.branch_id,
         description=f"صرف مرتبات {run.year}-{run.month:02d}",
         lines=[
-            LineInput(wages_payable(db, run.branch_id).id, Direction.debit, total,
-                      statement=f"صرف مرتبات {run.year}-{run.month:02d}"),
+            *wages_lines(db, net_by_salary_account(db, lines, run.branch_id), run.branch_id,
+                         Direction.debit, f"صرف مرتبات {run.year}-{run.month:02d}"),
             LineInput(cash_account_id, Direction.credit, total,
                       statement=f"صرف مرتبات {run.year}-{run.month:02d}"),
         ],

@@ -379,6 +379,7 @@ _ADDED_COLUMNS: list[tuple[str, str, str]] = [
     ("employee", "receivable_account_id", "BIGINT"),
     ("employee", "salary_account_id", "BIGINT"),
     ("account", "is_salary", "BOOLEAN NOT NULL DEFAULT FALSE"),
+    ("account", "salary_account_id", "BIGINT"),
     ("owner", "phone2", "VARCHAR(32)"),
     ("sales_invoice", "prior_balance", "DECIMAL(18,2)"),
     ("sales_invoice", "other_family_balance", "DECIMAL(18,2)"),

@@ -88,6 +88,7 @@ class Account(Base):
     is_postable: Mapped[bool] = mapped_column(default=True, nullable=False)
     is_system: Mapped[bool] = mapped_column(default=False, nullable=False)
     is_salary: Mapped[bool] = mapped_column(default=False, nullable=False)
+    salary_account_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     reconcilable: Mapped[bool] = mapped_column(default=False, nullable=False)
     appears_in: Mapped[str | None] = mapped_column(String(24), nullable=True)
     main_level: Mapped[str | None] = mapped_column(String(80), nullable=True)
