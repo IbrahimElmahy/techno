@@ -351,6 +351,13 @@ def _document_detail(db: Session, item_id: int, rows: list[dict],
             }
             detail[(StockDoc.PERMIT, pm.id)] = entry
 
+    po_ids = by_type.get("production_order", set())
+    if po_ids:
+        from src.models.manufacturing import ProductionOrder
+
+        for po in db.scalars(select(ProductionOrder).where(ProductionOrder.id.in_(po_ids))).all():
+            detail[("production_order", po.id)] = {"document_number": po.document_number}
+
     expiry_of: dict[tuple[str, int], str] = {}
     for m in db.scalars(select(StockBatchMovement).where(
             StockBatchMovement.item_id == item_id)).all():

@@ -201,14 +201,23 @@ export default function ItemCard() {
       render: (d: string) => (d ? String(d).slice(0, 10) : '-') },
     { title: 'نوع الحركة', dataIndex: 'movement_type',
       ...textColumn(cardRows, (r: CardRow) => r.movement_label || moveLabels[r.movement_type] || r.movement_type),
-      render: (t: string, r) => (
-        <>
-          <Tag color={r.direction === 'in' ? 'green' : 'red'}>
+      render: (t: string, r) => {
+        const kind = docKindOf(r.source_doc_type);
+        const tag = (
+          <Tag color={r.direction === 'in' ? 'green' : 'red'}
+            style={kind && r.source_doc_id ? { cursor: 'pointer' } : undefined}>
             {r.movement_label || moveLabels[t] || t}
           </Tag>
-          {r.is_reversal && <Tag color="orange">عكسي</Tag>}
-        </>
-      ) },
+        );
+        return (
+          <>
+            {kind && r.source_doc_id
+              ? <a onClick={(e) => { e.stopPropagation(); openDoc(kind, r.source_doc_id); }}>{tag}</a>
+              : tag}
+            {r.is_reversal && <Tag color="orange">عكسي</Tag>}
+          </>
+        );
+      } },
     { title: 'وارد', dataIndex: 'quantity_in', align: 'left',
       ...numberColumn<CardRow>((r) => r.quantity_in),
       render: (v: string) => (Number(v) ? (
