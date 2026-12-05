@@ -388,10 +388,28 @@ def _employee_account_ids(db: Session) -> set[int]:
         return " ".join((name or "").split()), branch_id
 
     people = {key(n, b) for n, b in db.execute(select(Employee.name, Employee.branch_id)).all()}
-    return {a_id for a_id, name, branch_id in db.execute(
-        select(Account.id, Account.name, Account.branch_id)
-        .where(Account.nature == AccountNature.expense, Account.is_postable.is_(True))).all()
-        if key(name, branch_id) in people}
+    payroll = {i for (i,) in db.execute(
+        select(Employee.salary_account_id).where(Employee.salary_account_id.is_not(None))).all()}
+    rows = db.execute(select(Account.id, Account.parent_id, Account.name, Account.branch_id,
+                             Account.nature, Account.is_postable)).all()
+    parent = {r.id: r.parent_id for r in rows}
+    wage_groups = {r.id for r in rows if not r.is_postable and r.nature == AccountNature.expense
+                   and any(w in (r.name or "") for w in _WAGE_WORDS)}
+
+    def under_wages(a_id: int) -> bool:
+        cur, hops = parent.get(a_id), 0
+        while cur is not None and hops < 12:
+            if cur in wage_groups:
+                return True
+            cur, hops = parent.get(cur), hops + 1
+        return False
+
+    return {r.id for r in rows
+            if r.nature == AccountNature.expense and r.is_postable and r.id not in payroll
+            and (key(r.name, r.branch_id) in people or under_wages(r.id))}
+
+
+_WAGE_WORDS = ("اجور", "أجور", "مرتبات", "رواتب")
 
 
 @router.get("/accounts/stopped-employees", response_model=list[int])
