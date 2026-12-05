@@ -252,18 +252,23 @@ def account_balance(db: Session, account_id: int) -> Decimal:
     return to_money(total)
 
 
-def bulk_balances(db: Session) -> dict[int, Decimal]:
+def bulk_balances(db: Session, branch_id: int | None = None) -> dict[int, Decimal]:
     rows = db.execute(
         select(LedgerLine.account_id, LedgerLine.direction, func.sum(LedgerLine.amount))
         .join(LedgerEntry, LedgerEntry.id == LedgerLine.entry_id)
         .where(ledger_service.is_posted_sql())
         .group_by(LedgerLine.account_id, LedgerLine.direction)).all()
-    accounts = db.execute(
-        select(Account.id, Account.parent_id, Account.is_postable, Account.normal_side)).all()
+    every = db.execute(
+        select(Account.id, Account.parent_id, Account.is_postable, Account.normal_side,
+               Account.branch_id)).all()
+    accounts = [(a_id, pid, post, normal) for a_id, pid, post, normal, br in every
+                if branch_id is None or br in (branch_id, None)]
     side = {a_id: normal for a_id, _p, _post, normal in accounts}
 
     out: dict[int, Decimal] = {}
     for account_id, direction, total in rows:
+        if account_id not in side:
+            continue
         signed = to_money(total or ZERO)
         if direction != side.get(account_id):
             signed = -signed

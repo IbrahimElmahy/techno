@@ -1123,7 +1123,7 @@ def account_group_statement(
     ids = [a.id for a in members]
     s = statement_service.account_statement(
         db, account_id=ids[0], also_accounts=ids[1:],
-        date_from=date_from, date_to=date_to)
+        date_from=date_from, date_to=date_to, branch_id=bid)
     s = replace(s, account_name=title, account_id=(root_id or 0),
                 main_account_id=None, main_account_name=None)
     return _with_docs(db, s)
@@ -1153,7 +1153,8 @@ def any_account_statement(
     try:
         s = statement_service.account_statement(
             db, account_id=account_id, also_accounts=also,
-            date_from=date_from, date_to=date_to)
+            date_from=date_from, date_to=date_to,
+            branch_id=branch_scope.visible_branch_id(current))
     except StatementError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND,
                             {"code": "not_found", "message": str(exc)}) from exc

@@ -362,9 +362,10 @@ def list_accounts(
     if active is not None:
         stmt = stmt.where(Account.active.is_(active))
     accounts = list(db.scalars(stmt.order_by(Account.code)).all())
-    scope = accounts if not tree else list(db.scalars(select(Account)).all())
+    scope = accounts if not tree else list(db.scalars(
+        branch_scope.scope(select(Account), Account, current)).all())
     owner_names = chart_service.bulk_owner_names(db, scope)
-    balances = chart_service.bulk_balances(db)
+    balances = chart_service.bulk_balances(db, branch_scope.visible_branch_id(current))
     kids_by_parent: dict[int, list[Account]] | None = None
     if tree:
         kids_by_parent = {}
@@ -870,6 +871,8 @@ def get_trial_balance(
 ) -> TrialBalanceOut:
     if not current.sees_all:
         branch_id = current.branch_id
+    elif branch_id is None:
+        branch_id = branch_scope.visible_branch_id(current)
     if from_ is None:
         from_ = date(2000, 1, 1)
     if to is None:

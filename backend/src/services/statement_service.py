@@ -385,10 +385,16 @@ def _with_descendants(db: Session, ids: list[int]) -> list[int]:
 def account_statement(
     db: Session, *, account_id: int, date_from: date | None = None,
     date_to: date | None = None, also_accounts: Sequence[int] = (),
-    side: Direction | None = None,
+    side: Direction | None = None, branch_id: int | None = None,
 ) -> Statement:
-    ids = _with_descendants(db, [account_id, *[a for a in also_accounts if a != account_id]])
+    asked = [account_id, *[a for a in also_accounts if a != account_id]]
+    ids = _with_descendants(db, asked)
     accounts = {a.id: a for a in db.scalars(select(Account).where(Account.id.in_(ids))).all()}
+    if branch_id is not None:
+        keep = set(asked)
+        ids = [i for i in ids if i in keep
+               or (i in accounts and accounts[i].branch_id in (branch_id, None))]
+        accounts = {i: accounts[i] for i in ids if i in accounts}
     account = accounts.get(account_id)
     if account is None:
         raise StatementError("الحساب غير موجود.")
