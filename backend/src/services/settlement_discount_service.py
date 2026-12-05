@@ -198,7 +198,8 @@ def create(db: Session, *, kind: str, customer_id: int | None, supplier_id: int 
     return doc
 
 
-def _drop(db: Session, doc: SettlementDiscount) -> None:
+def _drop(db: Session, doc: SettlementDiscount, *, actor_user_id: int | None = None,
+          reason: str | None = None) -> None:
     from src.services.document_edit_service import DocumentEditError, _drop_entry
 
     entry_id = doc.ledger_entry_id
@@ -207,7 +208,8 @@ def _drop(db: Session, doc: SettlementDiscount) -> None:
     if entry_id is None:
         return
     try:
-        _drop_entry(db, entry_id)
+        _drop_entry(db, entry_id, actor_user_id=actor_user_id, reason=reason,
+                    document=doc.document_number)
     except DocumentEditError as exc:
         raise DiscountError(str(exc)) from exc
 
@@ -220,7 +222,7 @@ def update(db: Session, doc: SettlementDiscount, *, customer_id: int | None,
     plan = _prepare(db, kind=doc.kind, customer_id=customer_id, supplier_id=supplier_id,
                     amount=amount, discount_account_id=discount_account_id,
                     family=doc.bonus_family)
-    _drop(db, doc)
+    _drop(db, doc, actor_user_id=actor_user_id, reason="settlement_discount.update")
     _apply(doc, plan, discount_date=discount_date or doc.discount_date,
            external_document_number=external_document_number, notes=notes)
     db.flush()
@@ -234,7 +236,7 @@ def update(db: Session, doc: SettlementDiscount, *, customer_id: int | None,
 
 def delete(db: Session, doc: SettlementDiscount, *, actor_user_id: int) -> None:
     before = snapshot(doc)
-    _drop(db, doc)
+    _drop(db, doc, actor_user_id=actor_user_id, reason="settlement_discount.delete")
     audit_service.record(db, action="settlement_discount.delete", actor_user_id=actor_user_id,
                          entity_type="settlement_discount", entity_id=doc.id, before=before)
     db.delete(doc)

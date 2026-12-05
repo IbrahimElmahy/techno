@@ -620,7 +620,7 @@ def update_purchase(
         raise HTTPException(404, {"code": "not_found", "message": "الفاتورة غير موجودة"})
     try:
         document_edit_service.assert_purchase_editable(db, inv)
-        document_edit_service.purge_purchase(db, inv)
+        document_edit_service.purge_purchase(db, inv, actor_user_id=current.id)
     except DocumentEditError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT,
                             {"code": "edit_blocked", "message": str(exc)})
@@ -804,7 +804,7 @@ def update_purchase_return(
     if not branch_scope.may_see(current, ret):
         raise HTTPException(404, {"code": "not_found", "message": "المردود غير موجود"})
     try:
-        document_edit_service.purge_purchase_return(db, ret)
+        document_edit_service.purge_purchase_return(db, ret, actor_user_id=current.id)
     except DocumentEditError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT,
                             {"code": "edit_blocked", "message": str(exc)})

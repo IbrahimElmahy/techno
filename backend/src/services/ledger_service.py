@@ -47,6 +47,119 @@ def _validate_lines(lines: list[LineInput]) -> None:
         raise LedgerError("يجب أن يكون مبلغ كل سطر أكبر من صفر.")
 
 
+def _account_label(code: str | None, name: str | None, account_id: int) -> str:
+    return name or code or str(account_id)
+
+
+def assert_postable_accounts(
+    db: Session, lines: list[LineInput], branch_id: int | None
+) -> None:
+    ids = {ln.account_id for ln in lines}
+    rows = {
+        r.id: r
+        for r in db.execute(
+            select(Account.id, Account.code, Account.name, Account.active,
+                   Account.is_postable, Account.branch_id)
+            .where(Account.id.in_(list(ids)))
+        ).all()
+    }
+    for account_id in ids:
+        acc = rows.get(account_id)
+        if acc is None:
+            raise LedgerError(f"الحساب رقم {account_id} غير موجود.")
+        label = _account_label(acc.code, acc.name, acc.id)
+        if not acc.active:
+            raise LedgerError(f"الحساب «{label}» موقوف — لا يجوز الترحيل عليه.")
+        if not acc.is_postable:
+            raise LedgerError(
+                f"الحساب «{label}» حساب رئيسي — لا يجوز الترحيل عليه، اختر حساباً فرعياً تحته.")
+        if branch_id is not None and acc.branch_id is not None and acc.branch_id != branch_id:
+            raise LedgerError(
+                f"الحساب «{label}» تابع لفرع آخر غير فرع القيد — لا يجوز الترحيل عليه.")
+
+
+def entries_snapshot(db: Session, entry_ids) -> dict[int, dict]:
+    ids = list(dict.fromkeys(i for i in entry_ids if i is not None))
+    if not ids:
+        return {}
+    with db.no_autoflush:
+        heads = db.execute(
+            select(LedgerEntry.id, LedgerEntry.number, LedgerEntry.entry_date,
+                   LedgerEntry.branch_id, LedgerEntry.entry_type, LedgerEntry.move_type,
+                   LedgerEntry.state, LedgerEntry.description, LedgerEntry.journal_id,
+                   LedgerEntry.partner_kind, LedgerEntry.partner_id,
+                   LedgerEntry.reverses_entry_id, LedgerEntry.actor_user_id,
+                   LedgerEntry.rep_id, LedgerEntry.created_at, LedgerEntry.posted_at)
+            .where(LedgerEntry.id.in_(ids))
+        ).all()
+        lines = db.execute(
+            select(LedgerLine.entry_id, LedgerLine.id, LedgerLine.account_id,
+                   Account.code, Account.name, LedgerLine.direction, LedgerLine.amount,
+                   LedgerLine.statement, LedgerLine.cost_center_id,
+                   LedgerLine.partner_kind, LedgerLine.partner_id)
+            .join(Account, Account.id == LedgerLine.account_id)
+            .where(LedgerLine.entry_id.in_(ids))
+            .order_by(LedgerLine.id)
+        ).all()
+    out: dict[int, dict] = {}
+    for h in heads:
+        out[h.id] = {
+            "entry_id": h.id,
+            "number": h.number,
+            "date": h.entry_date.isoformat() if h.entry_date else None,
+            "branch_id": h.branch_id,
+            "entry_type": h.entry_type,
+            "move_type": h.move_type,
+            "state": h.state,
+            "description": h.description,
+            "journal_id": h.journal_id,
+            "partner_kind": h.partner_kind,
+            "partner_id": h.partner_id,
+            "reverses_entry_id": h.reverses_entry_id,
+            "posted_by": h.actor_user_id,
+            "rep_id": h.rep_id,
+            "created_at": h.created_at.isoformat() if h.created_at else None,
+            "posted_at": h.posted_at.isoformat() if h.posted_at else None,
+            "lines": [],
+        }
+    for ln in lines:
+        head = out.get(ln.entry_id)
+        if head is None:
+            continue
+        head["lines"].append({
+            "line_id": ln.id,
+            "account_id": ln.account_id,
+            "account_code": ln.code,
+            "account_name": ln.name,
+            "direction": getattr(ln.direction, "value", ln.direction),
+            "amount": str(ln.amount),
+            "statement": ln.statement,
+            "cost_center_id": ln.cost_center_id,
+            "partner_kind": ln.partner_kind,
+            "partner_id": ln.partner_id,
+        })
+    return out
+
+
+def audit_entries(
+    db: Session,
+    entry_ids,
+    *,
+    action: str,
+    actor_user_id: int | None,
+    reason: str | None = None,
+    document: str | None = None,
+) -> None:
+    from src.services import audit_service
+
+    for entry_id, snap in entries_snapshot(db, entry_ids).items():
+        audit_service.record(
+            db, action=action, actor_user_id=actor_user_id,
+            entity_type="ledger_entry", entity_id=entry_id,
+            before=dict(snap, reason=reason, document=document),
+        )
+
+
 def posted_only(stmt):
     return stmt.where(is_posted_sql())
 
@@ -206,6 +319,8 @@ def post_entry(
     cost_center_distribution: dict | None = None,
 ) -> LedgerEntry:
     _validate_lines(lines)
+    if reverses_entry_id is None:
+        assert_postable_accounts(db, lines, branch_id)
     if state == EntryState.posted.value:
         _assert_balanced(lines)
     _assert_period_open(db, entry_date, actor_user_id)
@@ -298,11 +413,14 @@ def rewrite_entry(
     lines: list[LineInput],
     entry_date: date,
     actor_user_id: int,
+    reason: str | None = None,
 ) -> LedgerEntry:
     if entry.state == EntryState.cancelled.value:
         raise LedgerError("القيد ملغي — لا يمكن تعديله.")
     posted = is_posted(entry)
+    before = entries_snapshot(db, [entry.id]).get(entry.id)
     _validate_lines(lines)
+    assert_postable_accounts(db, lines, entry.branch_id)
     if posted:
         _assert_balanced(lines)
         _assert_not_hashed(entry)
@@ -316,6 +434,14 @@ def rewrite_entry(
     if posted:
         _stamp_posted(db, entry)
         db.flush()
+    from src.services import audit_service
+
+    audit_service.record(
+        db, action="ledger_entry.rewrite", actor_user_id=actor_user_id,
+        entity_type="ledger_entry", entity_id=entry.id,
+        before=dict(before or {}, reason=reason),
+        after=entries_snapshot(db, [entry.id]).get(entry.id),
+    )
     return entry
 
 
@@ -329,6 +455,8 @@ def post_draft(db: Session, *, entry_id: int, actor_user_id: int | None = None) 
         raise LedgerError("القيد ملغي — لا يمكن ترحيله.")
     inputs = _entry_lines_as_input(entry)
     _validate_lines(inputs)
+    if entry.reverses_entry_id is None:
+        assert_postable_accounts(db, inputs, entry.branch_id)
     _assert_balanced(inputs)
     _assert_period_open(db, entry.entry_date, actor_user_id or entry.actor_user_id)
     _stamp_posted(db, entry)

@@ -198,14 +198,16 @@ def create(db: Session, *, lines: list[BillLineInput], supplier_id: int | None,
     return bill
 
 
-def _drop(db: Session, bill: ExpenseBill) -> None:
+def _drop(db: Session, bill: ExpenseBill, *, actor_user_id: int | None = None,
+          reason: str | None = None) -> None:
     from src.services.document_edit_service import DocumentEditError, _drop_entry
 
     entry_id = bill.ledger_entry_id
     bill.ledger_entry_id = None
     db.flush()
     try:
-        _drop_entry(db, entry_id)
+        _drop_entry(db, entry_id, actor_user_id=actor_user_id, reason=reason,
+                    document=bill.document_number)
     except DocumentEditError as exc:
         raise ExpenseBillError(str(exc)) from exc
 
@@ -220,7 +222,7 @@ def update(db: Session, bill: ExpenseBill, *, lines: list[BillLineInput],
     plan = _prepare(db, lines=lines, supplier_id=supplier_id,
                     creditor_account_id=creditor_account_id, cash_amount=cash_amount,
                     treasury_id=treasury_id, actor_user_id=actor_user_id, actor_role=actor_role)
-    _drop(db, bill)
+    _drop(db, bill, actor_user_id=actor_user_id, reason="expense_bill.update")
     if bill.branch_id is None:
         bill.branch_id = _branch(db, plan, actor_user_id=actor_user_id,
                                  view_branch_id=view_branch_id)
@@ -237,7 +239,7 @@ def update(db: Session, bill: ExpenseBill, *, lines: list[BillLineInput],
 
 def delete(db: Session, bill: ExpenseBill, *, actor_user_id: int) -> None:
     before = snapshot(bill)
-    _drop(db, bill)
+    _drop(db, bill, actor_user_id=actor_user_id, reason="expense_bill.delete")
     audit_service.record(db, action="expense_bill.delete", actor_user_id=actor_user_id,
                          entity_type="expense_bill", entity_id=bill.id, before=before)
     db.delete(bill)

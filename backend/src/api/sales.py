@@ -900,7 +900,7 @@ def update_sale(
         document_edit_service.assert_sale_editable(db, inv)
         kept_costs = document_edit_service.frozen_costs(db, inv)
         prior_out = sales_service.prior_out_of(inv)
-        document_edit_service.purge_sale(db, inv)
+        document_edit_service.purge_sale(db, inv, actor_user_id=current.id)
     except DocumentEditError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT,
                             {"code": "edit_blocked", "message": str(exc)})
@@ -1705,7 +1705,7 @@ def update_standalone_return(
     _line_locations_check(db, current, body)
     _reject_non_trader(db, body.customer_id)
     try:
-        document_edit_service.purge_sales_return(db, ret)
+        document_edit_service.purge_sales_return(db, ret, actor_user_id=current.id)
     except DocumentEditError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT,
                             {"code": "edit_blocked", "message": str(exc)})

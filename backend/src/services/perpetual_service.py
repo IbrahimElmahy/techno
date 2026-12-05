@@ -170,7 +170,8 @@ def sync_doc(db: Session, doc_type: str, doc_id: int, *, actor_user_id: int | No
         entry_id = posting.ledger_entry_id
         posting.ledger_entry_id = None
         db.flush()
-        _drop_entry(db, entry_id)
+        _drop_entry(db, entry_id, actor_user_id=actor_user_id, reason="perpetual.sync",
+                    document=f"{doc_type}:{doc_id}")
     if start is None:
         if posting is not None:
             db.delete(posting)

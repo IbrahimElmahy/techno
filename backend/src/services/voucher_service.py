@@ -814,7 +814,8 @@ def replace_voucher(
     original.ledger_entry_id = None
     db.flush()
     try:
-        _drop_entry(db, entry_id)
+        _drop_entry(db, entry_id, actor_user_id=editor_user_id, reason="voucher.update",
+                    document=keep["document_number"])
     except DocumentEditError as exc:
         raise VoucherError(str(exc)) from exc
     from src.services import fleet_service

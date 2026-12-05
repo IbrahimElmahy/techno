@@ -377,7 +377,7 @@ def replace_entry(
     try:
         ledger_service.rewrite_entry(
             db, entry=entry, lines=_to_line_inputs(lines), entry_date=entry_date,
-            actor_user_id=actor_user_id,
+            actor_user_id=actor_user_id, reason="journal.update",
         )
     except LedgerError as exc:
         raise JournalError(str(exc)) from exc
@@ -409,7 +409,8 @@ def delete_entry(db: Session, *, entry_id: int, actor_user_id: int) -> None:
     if reversals:
         before["reversals"] = [dict(_snapshot(r), id=r.id) for r in reversals]
     try:
-        _drop_entry(db, entry_id)
+        _drop_entry(db, entry_id, actor_user_id=actor_user_id, reason="journal.delete",
+                    document=entry.number)
     except DocumentEditError as exc:
         raise JournalError(str(exc)) from exc
     db.flush()

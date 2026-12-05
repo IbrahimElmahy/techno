@@ -100,7 +100,8 @@ def _drop_stock(db: Session, *, source_doc_type: str, source_doc_id: int) -> Non
         StockMovement.source_doc_id == source_doc_id))
 
 
-def _drop_entry(db: Session, entry_id: int | None) -> None:
+def _drop_entry(db: Session, entry_id: int | None, *, actor_user_id: int | None = None,
+                reason: str | None = None, document: str | None = None) -> None:
     if entry_id is None:
         return
     from src.services import secure_hash_service
@@ -130,6 +131,10 @@ def _drop_entry(db: Session, entry_id: int | None) -> None:
     ):
         reconcile_service.unreconcile(db, line_ids=line_ids)
 
+    from src.services import ledger_service
+
+    ledger_service.audit_entries(db, ids, action="ledger_entry.delete",
+                                 actor_user_id=actor_user_id, reason=reason, document=document)
     db.execute(delete(LedgerLine).where(LedgerLine.entry_id.in_(ids)))
     db.execute(delete(LedgerEntry).where(LedgerEntry.id.in_(ids)))
 
@@ -144,7 +149,8 @@ def frozen_costs(db: Session, invoice: SalesInvoice) -> dict[int, Decimal]:
     return out
 
 
-def purge_sale(db: Session, invoice: SalesInvoice, *, dropping: bool = False) -> None:
+def purge_sale(db: Session, invoice: SalesInvoice, *, dropping: bool = False,
+               actor_user_id: int | None = None) -> None:
     from src.services import coupon_custody_service
 
     coupon_custody_service.release_for_invoice(db, invoice)
@@ -169,7 +175,9 @@ def purge_sale(db: Session, invoice: SalesInvoice, *, dropping: bool = False) ->
         db.execute(update(Reservation).where(
             Reservation.sales_invoice_id == invoice.id).values(sales_invoice_id=None))
     db.flush()
-    _drop_entry(db, entry_id)
+    _drop_entry(db, entry_id, actor_user_id=actor_user_id,
+                reason="sale.delete" if dropping else "sale.edit",
+                document=invoice.document_number)
 
 
 def assert_sale_editable(db: Session, invoice: SalesInvoice) -> None:
@@ -189,7 +197,7 @@ def delete_sale(db: Session, *, invoice_id: int, actor_user_id: int) -> None:
         SalesReturn.sales_invoice_id == invoice.id)).all()
     for ret in returns:
         ret_doc = ret.document_number
-        purge_sales_return(db, ret)
+        purge_sales_return(db, ret, actor_user_id=actor_user_id, reason="sale_return.delete")
         db.delete(ret)
         db.flush()
         audit_record(db, action="sales_return.delete", actor_user_id=actor_user_id,
@@ -197,7 +205,7 @@ def delete_sale(db: Session, *, invoice_id: int, actor_user_id: int) -> None:
                      before={"doc": ret_doc, "cascade_from_invoice": invoice.document_number})
     db.flush()
     doc = invoice.document_number
-    purge_sale(db, invoice, dropping=True)
+    purge_sale(db, invoice, dropping=True, actor_user_id=actor_user_id)
     db.delete(invoice)
     db.flush()
     audit_record(db, action="sale.delete", actor_user_id=actor_user_id,
@@ -220,7 +228,8 @@ def delete_voucher(db: Session, *, voucher_id: int, actor_user_id: int) -> None:
         m_entry = m.ledger_entry_id
         m.ledger_entry_id = None
         db.flush()
-        _drop_entry(db, m_entry)
+        _drop_entry(db, m_entry, actor_user_id=actor_user_id, reason="voucher.delete",
+                    document=m.document_number)
         db.delete(m)
     db.flush()
 
@@ -230,7 +239,8 @@ def delete_voucher(db: Session, *, voucher_id: int, actor_user_id: int) -> None:
     v_entry = voucher.ledger_entry_id
     voucher.ledger_entry_id = None
     db.flush()
-    _drop_entry(db, v_entry)
+    _drop_entry(db, v_entry, actor_user_id=actor_user_id, reason="voucher.delete",
+                document=doc)
     db.delete(voucher)
     db.flush()
     audit_record(db, action="voucher.delete", actor_user_id=actor_user_id,
@@ -253,7 +263,8 @@ def _resell_serials(db: Session, *, document_type: str, document_id: int,
         ItemSerialMovement.document_id == document_id))
 
 
-def purge_sales_return(db: Session, ret: SalesReturn) -> None:
+def purge_sales_return(db: Session, ret: SalesReturn, *, actor_user_id: int | None = None,
+                       reason: str = "sale_return.edit") -> None:
     _drop_points(db, sales_return_id=ret.id)
     _resell_serials(db, document_type=StockDoc.SALE_RETURN, document_id=ret.id,
                     invoice_id=ret.sales_invoice_id)
@@ -263,7 +274,8 @@ def purge_sales_return(db: Session, ret: SalesReturn) -> None:
     ret.ledger_entry_id = None
     db.execute(delete(SalesReturnLine).where(SalesReturnLine.return_id == ret.id))
     db.flush()
-    _drop_entry(db, entry_id)
+    _drop_entry(db, entry_id, actor_user_id=actor_user_id, reason=reason,
+                document=ret.document_number)
 
 
 def delete_sales_return(db: Session, *, return_id: int, actor_user_id: int) -> None:
@@ -271,21 +283,24 @@ def delete_sales_return(db: Session, *, return_id: int, actor_user_id: int) -> N
     if ret is None:
         raise DocumentEditError("المرتجع غير موجود.")
     doc = ret.document_number
-    purge_sales_return(db, ret)
+    purge_sales_return(db, ret, actor_user_id=actor_user_id, reason="sale_return.delete")
     db.delete(ret)
     db.flush()
     audit_record(db, action="sale_return.delete", actor_user_id=actor_user_id,
                  entity_type="sales_return", entity_id=return_id, before={"doc": doc})
 
 
-def purge_purchase_return(db: Session, ret: PurchaseReturn) -> None:
+def purge_purchase_return(db: Session, ret: PurchaseReturn, *,
+                          actor_user_id: int | None = None,
+                          reason: str = "purchase_return.edit") -> None:
     _restore_batches(db, document_type=StockDoc.PURCHASE_RETURN, document_id=ret.id)
     _drop_stock(db, source_doc_type=StockDoc.PURCHASE_RETURN, source_doc_id=ret.id)
     entry_id = ret.ledger_entry_id
     ret.ledger_entry_id = None
     db.execute(delete(PurchaseReturnLine).where(PurchaseReturnLine.return_id == ret.id))
     db.flush()
-    _drop_entry(db, entry_id)
+    _drop_entry(db, entry_id, actor_user_id=actor_user_id, reason=reason,
+                document=ret.document_number)
 
 
 def delete_purchase_return(db: Session, *, return_id: int, actor_user_id: int) -> None:
@@ -293,14 +308,16 @@ def delete_purchase_return(db: Session, *, return_id: int, actor_user_id: int) -
     if ret is None:
         raise DocumentEditError("المردود غير موجود.")
     doc = ret.document_number
-    purge_purchase_return(db, ret)
+    purge_purchase_return(db, ret, actor_user_id=actor_user_id,
+                          reason="purchase_return.delete")
     db.delete(ret)
     db.flush()
     audit_record(db, action="purchase_return.delete", actor_user_id=actor_user_id,
                  entity_type="purchase_return", entity_id=return_id, before={"doc": doc})
 
 
-def purge_purchase(db: Session, invoice: PurchaseInvoice) -> None:
+def purge_purchase(db: Session, invoice: PurchaseInvoice, *,
+                   actor_user_id: int | None = None, reason: str = "purchase.edit") -> None:
     from src.services import fixed_asset_service
     from src.services.fixed_asset_service import FixedAssetError
 
@@ -316,7 +333,8 @@ def purge_purchase(db: Session, invoice: PurchaseInvoice) -> None:
     db.execute(delete(PurchaseInvoiceLine).where(
         PurchaseInvoiceLine.invoice_id == invoice.id))
     db.flush()
-    _drop_entry(db, entry_id)
+    _drop_entry(db, entry_id, actor_user_id=actor_user_id, reason=reason,
+                document=invoice.document_number)
 
 
 def assert_purchase_editable(db: Session, invoice: PurchaseInvoice) -> None:
@@ -343,7 +361,7 @@ def delete_purchase(db: Session, *, purchase_id: int, actor_user_id: int) -> Non
         raise DocumentEditError("فاتورة الشراء غير موجودة.")
     assert_purchase_editable(db, invoice)
     doc = invoice.document_number
-    purge_purchase(db, invoice)
+    purge_purchase(db, invoice, actor_user_id=actor_user_id, reason="purchase.delete")
     db.delete(invoice)
     db.flush()
     audit_record(db, action="purchase.delete", actor_user_id=actor_user_id,
