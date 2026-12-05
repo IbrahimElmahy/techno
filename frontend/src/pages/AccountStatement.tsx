@@ -439,9 +439,14 @@ export default function AccountStatement() {
       ? { ...o, label: `${o.label} — ${branchOfCode(o.code)}` } : o));
     const again = new Map<string, number>();
     withBranch.forEach((o) => again.set(o.label, (again.get(o.label) ?? 0) + 1));
-    return withBranch.map((o) => (again.get(o.label)! > 1 && o.code
-      ? { ...o, label: `${o.label} (${o.code})` } : o));
-  }, [visibleAccounts, activeOf, accountId]); // eslint-disable-line react-hooks/exhaustive-deps
+    const byId = new Map<number, any>(accounts.map((a: any) => [a.id, a]));
+    const parentName = (id: number) => {
+      const pid = byId.get(id)?.parent_id;
+      return pid ? (byId.get(pid)?.name || '') : '';
+    };
+    return withBranch.map((o) => (again.get(o.label)! > 1 && parentName(o.value)
+      ? { ...o, label: `${o.label} — ${parentName(o.value)}` } : o));
+  }, [visibleAccounts, accounts, activeOf, accountId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!accountId || mainKey || !accounts.length) return;
