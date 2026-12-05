@@ -172,10 +172,7 @@ export default function PartnersCurrent() {
     {
       title: 'الحساب', dataIndex: 'name', key: 'name', width: 210,
       render: (v: string, r: Row) => (
-        <Space direction="vertical" size={0}>
-          <a onClick={() => setSelected(r)}>{v}</a>
-          <span style={{ fontSize: 12, color: '#8c8c8c' }} dir="ltr">{r.code}</span>
-        </Space>
+        <a onClick={() => setSelected(r)}>{v}</a>
       ),
     },
     { title: 'مدين', dataIndex: 'debit', key: 'debit', width: 130, align: 'right' as const,

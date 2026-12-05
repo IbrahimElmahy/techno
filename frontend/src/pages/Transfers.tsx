@@ -291,8 +291,6 @@ export default function Transfers() {
     });
     return m;
   }, [sourceStock, reviseBonus]);
-  const codeById = useMemo(() => Object.fromEntries(
-    sourceStock.map((r) => [r.item_id, r.code])) as Record<number, string | null>, [sourceStock]);
 
   const addItem = (itemId: number, qtyTyped: number | null = null): PickResult => {
     const row = sourceStock.find((s) => s.item_id === itemId);
@@ -1256,19 +1254,11 @@ export default function Transfers() {
     { key: 'idx', title: '#', width: 32, locked: true,
       cellStyle: { color: '#5b6575', textAlign: 'center' }, cell: (_l, i) => i + 1 },
     { key: 'item', title: 'اسم الصنف والوصف', width: 220, minWidth: 120, locked: true,
-      cell: (r) => {
-        const code = codeById[r.item_id];
-        return (
-          <div style={{ lineHeight: 1.25 }}>
-            <div className="eg-ellipsis" title={r.name} style={{ fontWeight: 700, fontSize: 15, color: '#0f172a' }}>{r.name}</div>
-            {code ? (
-              <div dir="ltr" style={{ fontSize: 14, color: '#5b6575', fontWeight: 500, textAlign: 'end' }}>
-                {code}
-              </div>
-            ) : null}
-          </div>
-        );
-      } },
+      cell: (r) => (
+        <div style={{ lineHeight: 1.25 }}>
+          <div className="eg-ellipsis" title={r.name} style={{ fontWeight: 700, fontSize: 15, color: '#0f172a' }}>{r.name}</div>
+        </div>
+      ) },
     { key: 'unit', title: 'الوحدة', width: 80,
       cellStyle: { textAlign: 'center' },
       cell: (r) => <span style={{ fontSize: 14 }}>{r.unit || 'أساسية'}</span> },

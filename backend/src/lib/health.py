@@ -141,7 +141,7 @@ def _on_hand_by_location(db: Session) -> list[tuple[int, str, int, Decimal]]:
 
 def _item_labels(db: Session) -> dict[int, str]:
     return {
-        row.id: f"{row.code} — {row.name}"
+        row.id: row.name
         for row in db.execute(select(Item.id, Item.code, Item.name)).all()
     }
 
@@ -201,10 +201,10 @@ def check_reorder(db: Session, on_hand, labels, scope: Scope | None = None) -> l
             continue
         have = totals.get(item.id, ZERO)
         if item.min_stock is not None and have < to_qty(item.min_stock):
-            below.append({"item_id": item.id, "label": f"{item.code} — {item.name}",
+            below.append({"item_id": item.id, "label": item.name,
                           "detail": f"لديك {have} والحد الأدنى {to_qty(item.min_stock)}"})
         elif item.max_stock is not None and have > to_qty(item.max_stock):
-            above.append({"item_id": item.id, "label": f"{item.code} — {item.name}",
+            above.append({"item_id": item.id, "label": item.name,
                           "detail": f"لديك {have} والحد الأقصى {to_qty(item.max_stock)}"})
 
     out: list[Issue] = []
@@ -273,7 +273,7 @@ def check_stagnant(db: Session, on_hand, labels, *, days: int = 90,
 def check_items_without_price(db: Session, scope: Scope | None = None) -> Issue | None:
     tiered = {row[0] for row in db.execute(select(ItemPrice.item_id).distinct()).all()}
     rows = [
-        {"label": f"{i.code} — {i.name}", "detail": "لا يوجد سعر على الصنف ولا على أي شريحة"}
+        {"label": i.name, "detail": "لا يوجد سعر على الصنف ولا على أي شريحة"}
         for i in db.scalars(
             select(Item).where(Item.active.is_(True), Item.kind == ItemKind.product,
                                Item.sale_price.is_(None))
@@ -292,7 +292,7 @@ def check_items_without_price(db: Session, scope: Scope | None = None) -> Issue 
 
 def check_items_without_category(db: Session, scope: Scope | None = None) -> Issue | None:
     rows = [
-        {"label": f"{i.code} — {i.name}", "detail": "لا ينتمي إلى أي فئة"}
+        {"label": i.name, "detail": "لا ينتمي إلى أي فئة"}
         for i in db.scalars(
             select(Item).where(Item.active.is_(True),
                                (Item.category.is_(None)) | (Item.category == ""))
@@ -311,7 +311,7 @@ def check_items_without_category(db: Session, scope: Scope | None = None) -> Iss
 
 def check_min_over_max(db: Session, scope: Scope | None = None) -> Issue | None:
     rows = [
-        {"label": f"{i.code} — {i.name}",
+        {"label": i.name,
          "detail": f"الأدنى {to_qty(i.min_stock)} والأقصى {to_qty(i.max_stock)}"}
         for i in db.scalars(
             select(Item).where(Item.active.is_(True),

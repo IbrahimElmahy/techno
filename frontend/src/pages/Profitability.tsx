@@ -261,7 +261,6 @@ export default function Profitability() {
           pagination={false}
           locale={{ emptyText: 'لا توجد حركة' }}
           columns={[
-            { title: 'الكود', dataIndex: 'code' },
             { title: 'الحساب', dataIndex: 'name', render: (v: string) => <b>{v}</b> },
             { title: 'النوع', dataIndex: 'nature',
               render: (v: string) => (

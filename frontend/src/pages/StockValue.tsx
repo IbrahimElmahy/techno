@@ -103,7 +103,6 @@ export default function StockValue() {
   });
 
   const columns = [
-    { title: 'الكود', dataIndex: 'code', key: 'code', width: 110 },
     { title: 'الصنف', dataIndex: 'item_name', key: 'item_name',
       render: (v: string, r: Row) => <a onClick={() => navigate(`/catalog/${r.item_id}`)}>{v}</a> },
     { title: 'الفئة', dataIndex: 'category', key: 'category', render: (v: string | null) => v || '' },

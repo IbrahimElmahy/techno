@@ -80,7 +80,7 @@ export default function MainAccounts() {
   }, [rows]);
 
   const parentOptions = [...rows].sort(byCode)
-    .map((r) => ({ value: r.id, label: `${r.code || ''} ${r.name || ''}`.trim() }));
+    .map((r) => ({ value: r.id, label: r.name || '', search: r.code || '' }));
 
   const onCreate = async (v: any) => {
     try {
@@ -137,13 +137,6 @@ export default function MainAccounts() {
   };
 
   const columns = [
-    {
-      title: 'رقم',
-      dataIndex: 'code',
-      key: 'code',
-      width: 170,
-      render: (c: string | null) => c ? <Tag color="blue">{c}</Tag> : '-',
-    },
     {
       title: 'الاسم',
       dataIndex: 'name',

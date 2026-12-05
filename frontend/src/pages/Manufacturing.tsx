@@ -106,12 +106,6 @@ export default function Manufacturing() {
     return (id: number) => m.get(id)?.name ?? `#${id}`;
   }, [rawMaterials, products]);
 
-  const itemCode = useMemo(() => {
-    const m = new Map<number, string>();
-    [...rawMaterials, ...products].forEach((i) => m.set(i.id, i.code || ''));
-    return (id: number) => m.get(id) || '';
-  }, [rawMaterials, products]);
-
   const itemUnit = useMemo(() => {
     const m = new Map<number, string>();
     [...rawMaterials, ...products].forEach((i) => m.set(i.id, i.unit_of_measure || ''));
@@ -178,7 +172,7 @@ export default function Manufacturing() {
           header={header} onTotal={setOrdersTotal}
           products={products} rawMaterials={rawMaterials} warehouses={warehouses}
           branches={branches} boms={boms} itemName={itemName} itemUnit={itemUnit}
-          itemCode={itemCode} whName={whName} active={tab === 'orders'}
+          whName={whName} active={tab === 'orders'}
         />
       ))}
       {pane('recipes', (
@@ -846,7 +840,7 @@ const poPaper = (r: { external_document_number: string | null }) => {
 
 function ProductionOrdersTab({
   header, onTotal, products, rawMaterials, warehouses, branches, boms: propBoms, itemName, itemUnit,
-  itemCode, whName, active,
+  whName, active,
 }: {
   header: SectionHeader;
   onTotal: (n: number) => void;
@@ -854,7 +848,6 @@ function ProductionOrdersTab({
   branches: BranchRef[]; boms: Bom[];
   itemName: (id: number) => string;
   itemUnit: (id: number) => string;
-  itemCode: (id: number) => string;
   whName: (id: number | null | undefined) => string;
   active: boolean;
 }) {
@@ -1196,7 +1189,7 @@ function ProductionOrdersTab({
   };
 
   const printOrder = (r: ProductionOrder, stage: WorkOrderStage = 'production') =>
-    printWorkOrder(r, { itemName, itemCode, itemUnit, whName, branchName }, stage);
+    printWorkOrder(r, { itemName, itemUnit, whName, branchName }, stage);
 
   const qualityPending = (r: ProductionOrder) =>
     r.materials.filter((m) => stageOf(m.stage) === 'quality' && !m.issued).length;

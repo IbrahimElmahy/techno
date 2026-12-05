@@ -83,9 +83,6 @@ export default function ChartTab() {
   };
 
   const columns = [
-    { title: 'الكود', dataIndex: 'code', key: 'code', width: 160,
-      ...textColumn(flatAccounts, (a: Account) => a.code),
-      render: (c: string) => <Tag color="blue">{c}</Tag> },
     { title: 'اسم الحساب', dataIndex: 'name', key: 'name',
       ...textColumn(flatAccounts, (a: Account) => a.name) },
     { title: 'النوع', dataIndex: 'nature', key: 'nature', width: 120,
@@ -123,7 +120,6 @@ export default function ChartTab() {
   });
 
   const chartReportCols = [
-    { title: 'الكود', value: (a: Account) => a.code },
     { title: 'اسم الحساب', value: (a: Account) => a.name },
     { title: 'النوع', value: (a: Account) => (a.nature ? NATURE_LABEL[a.nature] : '') },
     { title: 'التصنيف', value: (a: Account) => (a.is_postable ? 'قابل للترحيل' : 'مجموعة') },

@@ -449,7 +449,7 @@ export default function CustomerProfile() {
   };
   const acctName = (id: number) => {
     const a = accountsList.find((x: any) => x.id === id);
-    return a ? (a.code ? `${a.code} — ${a.name || a.owner_name}` : (a.name || a.owner_name || `#${id}`)) : `حساب #${id}`;
+    return a ? (a.name || a.owner_name || `#${id}`) : `حساب #${id}`;
   };
   const ccName = (id: number | null | undefined) => {
     if (!id) return null;
@@ -584,7 +584,7 @@ export default function CustomerProfile() {
     ];
     printStatement({
       title: 'كشف حساب عميل',
-      account: `${c?.name ?? ''}${c?.code ? ` (${c.code})` : ''}`,
+      account: c?.name ?? '',
       mainAccount: statement.main_account_name ?? null,
       from: range && range[0] && range[1] ? range[0].format('YYYY/MM/DD') : null,
       to: range && range[0] && range[1] ? range[1].format('YYYY/MM/DD') : null,
@@ -683,7 +683,7 @@ export default function CustomerProfile() {
               رجوع
             </Button>
             <Typography.Text strong style={{ fontSize: 16 }}>
-              {c ? `ملف العميل: ${c.name} (${c.code})` : 'ملف العميل'}
+              {c ? `ملف العميل: ${c.name}` : 'ملف العميل'}
             </Typography.Text>
           </Space>
         }
@@ -788,7 +788,6 @@ export default function CustomerProfile() {
                   label: 'نظرة عامة',
                   children: (
                     <Descriptions bordered column={2} size="small">
-                      <Descriptions.Item label="الكود">{c.code}</Descriptions.Item>
                       <Descriptions.Item label="الاسم">{c.name}</Descriptions.Item>
                       <Descriptions.Item label="التصنيف">
                         {typeLabels[c.customer_type] || c.customer_type}

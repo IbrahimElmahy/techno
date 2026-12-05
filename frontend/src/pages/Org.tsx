@@ -242,7 +242,6 @@ export default function Org() {
   };
 
   const branchColumns = [
-    { title: 'كود الفرع', dataIndex: 'id', key: 'id' },
     { title: 'اسم الفرع', dataIndex: 'name', key: 'name' },
     {
       title: 'المحافظة',
@@ -288,7 +287,6 @@ export default function Org() {
   });
 
   const warehouseColumns = [
-    { title: 'كود المستودع', dataIndex: 'id', key: 'id' },
     { title: 'اسم المستودع', dataIndex: 'name', key: 'name' },
     {
       title: 'نوع المستودع',
@@ -335,7 +333,6 @@ export default function Org() {
   });
 
   const governorateColumns = [
-    { title: 'كود المحافظة', dataIndex: 'id', key: 'id' },
     { title: 'اسم المحافظة', dataIndex: 'name', key: 'name' },
     {
       title: 'الإجراءات',

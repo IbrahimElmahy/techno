@@ -122,7 +122,6 @@ export default function TrialBalanceTab() {
               <span className="tb-caret">{kids ? (isOpen ? <CaretDownOutlined /> : <CaretLeftOutlined />) : null}</span>
               {kids ? x.name : <span className="tb-link" onClick={() => openStatement(x.account_id)}>{x.name}</span>}
             </span>
-            {x.code ? <span className="tb-code">{x.code}</span> : null}
             {kids ? <span className="tb-count">({x.children.length})</span> : null}
           </td>
           <td className="num">{cell(dr(x.opening))}</td>

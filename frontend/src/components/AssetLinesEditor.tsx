@@ -100,7 +100,7 @@ export default function AssetLinesEditor({ rows, onChange, disabled }: {
         <tbody>
           {rows.map((r, i) => (
             <tr key={r.key}>
-              <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>{r.code || i + 1}</td>
+              <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>{i + 1}</td>
               <td><Input disabled={disabled} value={r.name} placeholder="مثال: ماكينة لحام"
                 onChange={(e) => set(r.key, { name: e.target.value })} /></td>
               <td><Select disabled={disabled} showSearch style={{ width: '100%' }} value={r.category_id}

@@ -99,10 +99,10 @@ def analyse(
         return func.coalesce(func.sum(expr), 0)
 
     exprs = {
-        "account": (acc.id, func.max(func.coalesce(acc.code, "") + " " + func.coalesce(acc.name, ""))),
+        "account": (acc.id, func.max(func.coalesce(acc.name, acc.code, ""))),
         "main_account": (func.coalesce(acc.parent_id, acc.id),
-                         func.max(func.coalesce(parent.code, acc.code, "") + " "
-                                  + func.coalesce(parent.name, acc.name, ""))),
+                         func.max(case((acc.parent_id.is_(None), func.coalesce(acc.name, acc.code, "")),
+                                       else_=func.coalesce(parent.name, parent.code, "")))),
         "account_type": (cast(acc.account_type, String), None),
         "nature": (cast(acc.nature, String), None),
         "branch": (func.coalesce(en.branch_id, acc.branch_id), func.max(Branch.name)),

@@ -112,7 +112,6 @@ export default function LedgerAnalysis() {
     ...dims.flatMap((d): any[] => {
       if (d === 'party') {
         return [
-          { title: 'الكود', dataIndex: 'party_code', key: 'party_code', width: 110 },
           { title: DIM_LABEL.party, dataIndex: 'party', key: 'party' },
           { title: 'الهاتف', dataIndex: 'party_phone', key: 'party_phone', width: 120 },
         ];
@@ -200,7 +199,7 @@ export default function LedgerAnalysis() {
   }, [lists.accounts, JSON.stringify(f.account_type)]);
   usePrune(f, setF, 'account_id', accountList);
   const accountOptions = useMemo(() => accountList
-    .map((a: any) => ({ value: a.id, label: `${a.code || ''} ${a.name}`.trim() })), [accountList]);
+    .map((a: any) => ({ value: a.id, label: a.name, search: a.code || '' })), [accountList]);
 
   return (
     <ListPage
@@ -235,7 +234,7 @@ export default function LedgerAnalysis() {
             popupMatchSelectWidth={false} onChange={(v) => setFilter('party_id', v)}
             filterOption={searchFilter} filterSort={searchRank}
             options={activeOf(oneKind === 'supplier' ? 'suppliers' : 'customers', parties, (p: any) => p.id, picked(f, 'party_id'))
-              .map((p: any) => ({ value: p.id, label: `${p.name}${p.code ? ` — ${p.code}` : ''}` }))} />
+              .map((p: any) => ({ value: p.id, label: p.name, search: p.code || '' }))} />
         )}
         <Select {...MULTI} showSearch placeholder="الفرع" value={picked(f, 'branch_id')} style={{ minWidth: 150 }}
           onChange={(v) => setFilter('branch_id', v)} filterOption={searchFilter} filterSort={searchRank}

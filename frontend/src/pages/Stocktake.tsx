@@ -105,7 +105,6 @@ export default function Stocktake() {
     const data = forOutput();
     if (!data.length) { message.info('لا توجد أرصدة للتصدير'); return; }
     const cols: CsvColumn<any>[] = [
-      { title: 'الكود', value: 'code' },
       { title: 'الصنف', value: 'name' },
       { title: 'الفئة', value: 'category' },
       { title: 'الوحدة', value: 'unit_of_measure' },
@@ -126,7 +125,6 @@ export default function Stocktake() {
     const data = forOutput();
     if (!data.length) { message.info('لا توجد صفوف للطباعة'); return; }
     const cols: PrintColumn<any>[] = [
-      { title: 'الكود', value: 'code' },
       { title: 'الصنف', value: 'name' },
       { title: 'الموقع', value: 'location' },
       { title: 'الكمية في النظام', value: 'quantity', numeric: true },
@@ -167,8 +165,6 @@ export default function Stocktake() {
   });
 
   const columns: ColumnsType<Row> = [
-    { title: 'الكود', dataIndex: 'code', ...textColumn(rows, (r: Row) => r.code),
-      render: (c: string) => (c ? <Tag>{c}</Tag> : '-') },
     { title: 'الصنف', dataIndex: 'name', ...textColumn(rows, (r: Row) => r.name),
       render: (n: string) => <b>{n}</b> },
     { title: 'الفئة', dataIndex: 'category', width: 150,

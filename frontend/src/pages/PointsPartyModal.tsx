@@ -66,7 +66,6 @@ export default function PointsPartyModal({ row, year, monthKeys, onClose }: {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 8 }}>
             <Fact label="المندوب" value={row.party_rep} />
-            <Fact label="الكود" value={row.party_code} />
             <Fact label="الهاتف" value={row.party_phone} />
             <Fact label="المحافظة" value={row.party_governorate} />
             <Fact label="إجمالي كوبونات السنة" value={one(row.earned_coupons)} />

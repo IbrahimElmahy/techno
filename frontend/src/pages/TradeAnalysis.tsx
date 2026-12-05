@@ -354,7 +354,6 @@ export default function TradeAnalysis({ side: fixedSide }: { side?: Side }) {
   usePrune(f, setF, 'item_id', itemList);
   usePrune(f, setF, 'party_id', partyList);
   const activeOf = useActiveIds(range);
-  const partyLabel = (p: any) => `${p.name}${p.code ? ` — ${p.code}` : ''}`;
 
   return (
     <ListPage
@@ -413,7 +412,7 @@ export default function TradeAnalysis({ side: fixedSide }: { side?: Side }) {
           popupMatchSelectWidth={false} onChange={(v) => setFilter('party_id', v)}
           filterOption={searchFilter} filterSort={searchRank}
           options={activeOf(side === 'sales' ? 'customers' : 'suppliers', partyList, (p: any) => p.id, picked(f, 'party_id'))
-            .map((p: any) => ({ value: p.id, label: partyLabel(p) }))} />
+            .map((p: any) => ({ value: p.id, label: p.name, search: p.code || '' }))} />
         <TreeSelect multiple allowClear showSearch maxTagCount="responsive" placeholder="الفئة" value={picked(f, 'category')}
           style={{ minWidth: 180 }} popupMatchSelectWidth={false} onChange={(v) => setFilter('category', v)}
           treeData={categoryTreeOptions as any} treeNodeFilterProp="label" />
@@ -421,7 +420,7 @@ export default function TradeAnalysis({ side: fixedSide }: { side?: Side }) {
           popupMatchSelectWidth={false} onChange={(v) => setFilter('item_id', v)}
           filterOption={searchFilter} filterSort={searchRank}
           options={activeOf('items', itemList, (i: any) => i.id, picked(f, 'item_id'))
-            .map((i: any) => ({ value: i.id, label: `${i.name} — ${i.code}` }))} />
+            .map((i: any) => ({ value: i.id, label: i.name, search: i.code || '' }))} />
         {side === 'sales' && (
           <Select {...MULTI} placeholder="شريحة السعر" value={picked(f, 'price_tier')} style={{ minWidth: 150 }}
             onChange={(v) => setFilter('price_tier', v)}

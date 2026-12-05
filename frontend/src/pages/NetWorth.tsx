@@ -53,7 +53,6 @@ function InventoryDrill({ params, warehouseId, category }: {
     <Table size="small" tableLayout="fixed" pagination={c.items.length > 50 ? { pageSize: 50 } : false}
       summary={() => null} rowKey="item_id" dataSource={c.items}
       columns={[
-        { title: 'الكود', dataIndex: 'code', key: 'code', width: 120 },
         { title: 'الصنف', dataIndex: 'name', key: 'name', ellipsis: true },
         { title: 'الكمية', dataIndex: 'qty', key: 'qty', width: 100, align: 'center' as const,
           render: (v: string) => n(v).toLocaleString(numeralsLocale(), { maximumFractionDigits: 3 }) },

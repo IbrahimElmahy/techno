@@ -238,7 +238,6 @@ export default function CustomerBonus() {
   });
 
   const columns: ColumnsType<Plan> = [
-    { title: 'الكود', dataIndex: 'customer_code', width: 110 },
     {
       title: 'العميل', dataIndex: 'customer_name', width: 220,
       render: (v: string, r) => (<>{v}{!r.active && <Tag style={{ marginInlineStart: 6 }}>موقوف</Tag>}</>),
@@ -270,7 +269,6 @@ export default function CustomerBonus() {
   ];
 
   const excelColumns = [
-    { title: 'الكود', dataIndex: 'customer_code' },
     { title: 'العميل', dataIndex: 'customer_name' },
     { title: 'المندوب', dataIndex: 'rep_name' },
     { title: 'من تاريخ', dataIndex: 'start_date' },

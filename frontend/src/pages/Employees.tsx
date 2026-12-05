@@ -101,7 +101,6 @@ export default function Employees() {
   };
 
   const employeeColumns: ColumnsType<Employee> = [
-    { title: 'رقم', dataIndex: 'code', width: 100, render: (v: string) => <Tag>{v}</Tag> },
     { title: 'الاسم', dataIndex: 'name', render: (v: string) => <b>{v}</b> },
     { title: 'المخزن', dataIndex: 'warehouse_id',
       render: (v: number) => warehouses.find((w) => w.id === v)?.name || '' },

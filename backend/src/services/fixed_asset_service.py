@@ -859,7 +859,7 @@ def revalue(db: Session, *, asset_id: int, actor_user_id: int, kind: str, amount
         raise FixedAssetError("اكتب سبب التعديل.")
     accumulated = accumulated_of(db, asset.id)
     nxt, left_months = _remaining_from_next(db, asset)
-    statement = f"{'زيادة' if kind == 'increase' else 'تخفيض'} قيمة {asset.code} — {asset.name}"
+    statement = f"{'زيادة' if kind == 'increase' else 'تخفيض'} قيمة {asset.name}"
     if kind == "increase":
         counter = db.get(Account, counter_account_id) if counter_account_id else None
         if counter is None or not counter.active or not counter.is_postable:
@@ -921,7 +921,7 @@ def dispose_asset(
         if cash is None:
             raise FixedAssetError("حساب النقدية غير موجود.")
 
-    statement = f"{'بيع' if amount > ZERO else 'استبعاد'} {asset.code} — {asset.name}"
+    statement = f"{'بيع' if amount > ZERO else 'استبعاد'} {asset.name}"
     lines = [
         LineInput(asset.asset_account_id, Direction.credit, cost, statement=statement),
     ]

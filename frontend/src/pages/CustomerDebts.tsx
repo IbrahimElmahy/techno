@@ -286,8 +286,6 @@ export default function CustomerDebts() {
   });
 
   const columns = [
-    { title: 'الكود', dataIndex: 'code', width: 110, ...srv('code'),
-      render: (v: string) => <Tag color="blue">{v}</Tag> },
     { title: 'العميل', dataIndex: 'name', ellipsis: true, ...srv('name'),
       render: (v: string, r: DebtRow) => (
         <Space size={4}>
@@ -356,7 +354,6 @@ export default function CustomerDebts() {
       const all: DebtRow[] = res.data.rows || [];
       const s: DebtSummary = res.data.summary;
       const cols: PrintColumn<DebtRow>[] = [
-        { title: 'الكود', value: 'code' },
         { title: 'العميل', value: 'name' },
         { title: 'الهاتف', value: (r) => r.phone || '' },
         { title: 'النوع', value: (r) => typeLabel(r.customer_type) },
@@ -695,7 +692,6 @@ function CustomerOpsDrawer({ row, asOf, onClose, onOpenStatement, onOpenCard }: 
       title={row && (
         <Space size={8} wrap>
           <span>سجل عمليات: {row.name}</span>
-          <Tag color="blue">{row.code}</Tag>
           {row.phone && <span style={{ color: '#8c8c8c', fontWeight: 400 }}>{row.phone}</span>}
         </Space>
       )}

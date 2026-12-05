@@ -150,7 +150,6 @@ export default function InspectionPoints() {
     if (d === 'technician') {
       return [
         { title: 'الفني', dataIndex: 'technician', key: 'technician' },
-        { title: 'كود الفني', dataIndex: 'technician_code', key: 'technician_code', width: 130 },
         { title: 'هاتف الفني', dataIndex: 'technician_phone', key: 'technician_phone', width: 130 },
         { title: 'محافظة الفني', dataIndex: 'technician_governorate', key: 'technician_governorate' },
         { title: 'مركز الفني', dataIndex: 'technician_markaz', key: 'technician_markaz' },
@@ -160,7 +159,6 @@ export default function InspectionPoints() {
     if (d === 'merchant') {
       return [
         { title: 'التاجر', dataIndex: 'merchant', key: 'merchant' },
-        { title: 'كود التاجر', dataIndex: 'merchant_code', key: 'merchant_code', width: 130 },
         { title: 'هاتف التاجر', dataIndex: 'merchant_phone', key: 'merchant_phone', width: 130 },
       ];
     }
@@ -233,7 +231,6 @@ export default function InspectionPoints() {
 
   const repLabel = (r: any) => `${r.full_name || r.username || r.id}${isStopped(r) ? ' (موقوف)' : ''}`;
   const activeOf = useActiveIds(range);
-  const partyLabel = (p: any) => `${p.name}${p.code ? ` — ${p.code}` : ''}`;
 
   return (
     <ListPage
@@ -268,11 +265,11 @@ export default function InspectionPoints() {
         <Select {...MULTI} showSearch placeholder="الفني" value={picked(f, 'technician_id')} style={{ minWidth: 200 }}
           popupMatchSelectWidth={false} onChange={(v) => setFilter('technician_id', v)}
           filterOption={searchFilter} filterSort={searchRank}
-          options={activeOf('customers', technicianList, (p: any) => p.id, picked(f, 'technician_id')).map((p: any) => ({ value: p.id, label: partyLabel(p) }))} />
+          options={activeOf('customers', technicianList, (p: any) => p.id, picked(f, 'technician_id')).map((p: any) => ({ value: p.id, label: p.name, search: p.code || '' }))} />
         <Select {...MULTI} showSearch placeholder="التاجر" value={picked(f, 'merchant_id')} style={{ minWidth: 200 }}
           popupMatchSelectWidth={false} onChange={(v) => setFilter('merchant_id', v)}
           filterOption={searchFilter} filterSort={searchRank}
-          options={activeOf('customers', merchantList, (p: any) => p.id, picked(f, 'merchant_id')).map((p: any) => ({ value: p.id, label: partyLabel(p) }))} />
+          options={activeOf('customers', merchantList, (p: any) => p.id, picked(f, 'merchant_id')).map((p: any) => ({ value: p.id, label: p.name, search: p.code || '' }))} />
         <Select {...MULTI} showSearch placeholder="الصنف" value={picked(f, 'item')} style={{ minWidth: 200 }}
           popupMatchSelectWidth={false} onChange={(v) => setFilter('item', v)}
           filterOption={searchFilter} filterSort={searchRank}

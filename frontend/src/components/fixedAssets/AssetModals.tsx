@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Alert, Button, DatePicker, Descriptions, Form, Input, Radio, Select, Space, Table, Tag, message,
+  Alert, Button, DatePicker, Descriptions, Form, Input, Radio, Select, Space, Table, message,
 } from 'antd';
 import dayjs, { Dayjs } from 'dayjs';
 import { api } from '../../api/client';
@@ -76,7 +76,7 @@ export function RunDepreciationModal({ open, onClose, onDone, branchName }: {
             pagination={false} scroll={{ y: 360 }}
             locale={{ emptyText: 'لا يوجد إهلاك مستحق حتى هذا الشهر' }}
             columns={[
-              { title: 'الأصل', render: (_: any, r: any) => <span><Tag>{r.code}</Tag>{r.name}</span> },
+              { title: 'الأصل', dataIndex: 'name' },
               { title: 'الفئة', dataIndex: 'category', width: 130 },
               { title: 'الاستخدام', dataIndex: 'usage', width: 90, render: (v: string) => USAGE_LABELS[v] || v },
               { title: 'الفرع', dataIndex: 'branch_id', width: 100, render: (v: number | null) => branchName(v) },
@@ -212,7 +212,7 @@ export function RevalueModal({ asset, open, onClose, onDone }: {
           <Form.Item name="counter_account_id" label="الحساب الدائن (المورد أو الخزينة أو غيرهما)"
             rules={[{ required: true, message: 'اختر الحساب' }]}>
             <Select showSearch filterOption={searchFilter} placeholder="اختر الحساب"
-              options={accounts.map((a) => ({ value: a.id, label: `${a.code} — ${a.name}` }))} />
+              options={accounts.map((a) => ({ value: a.id, label: a.name, search: a.code || '' }))} />
           </Form.Item>
         )}
         <Form.Item name="reason" label="السبب" rules={[{ required: true, message: 'اكتب السبب' }]}>

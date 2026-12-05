@@ -256,7 +256,6 @@ export default function Departments() {
           {!r.active && <Tag>مغلق</Tag>}
         </Space>
       ) },
-    { title: 'الكود', dataIndex: 'code', key: 'code', width: 100 },
     { title: 'المدير', dataIndex: 'manager_name', key: 'manager_name',
       render: (v: string | null) => v || <span style={{ color: '#6b6b6b' }}>—</span> },
     { title: 'عدد الموظفين', dataIndex: 'employee_count', key: 'employee_count', width: 120,
@@ -449,7 +448,6 @@ export default function Departments() {
           <Space size={8} wrap>
             <TeamOutlined />
             <span>موظفو قسم «{viewing.name}»</span>
-            <Tag>{viewing.code}</Tag>
             {!viewing.active && <Tag>مغلق</Tag>}
           </Space>
         )}
@@ -476,7 +474,6 @@ export default function Departments() {
           scroll={{ x: 'max-content' }}
           locale={{ emptyText: 'لا يوجد موظفون في هذا القسم' }}
           columns={[
-            { title: 'الكود', dataIndex: 'code', width: 100, render: (v: string) => <Tag>{v}</Tag> },
             { title: 'الاسم', dataIndex: 'name', render: (v: string) => <b>{v}</b> },
             { title: 'الوظيفة', dataIndex: 'job_title', render: (v: string | null) => v || '' },
             { title: 'الفرع', dataIndex: 'branch_id', render: (v: number | null) => branchName(v) },

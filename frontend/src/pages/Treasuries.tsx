@@ -185,14 +185,6 @@ export default function Treasuries() {
       ),
     },
     {
-      title: 'الكود',
-      dataIndex: 'code',
-      key: 'code',
-      width: 130,
-      render: (c: string) => (c
-        ? <span style={{ fontFamily: 'monospace', direction: 'ltr' }}>{c}</span> : '—'),
-    },
-    {
       title: 'الخط',
       dataIndex: 'family',
       key: 'family',
@@ -700,7 +692,6 @@ export default function Treasuries() {
         expandable={{
           expandedRowRender: (r: BoxRow) => (r.t ? expandedRow(r.t) : (
             <Space size={32} style={{ paddingInlineStart: 8 }}>
-              <span><span style={{ color: '#888' }}>الكود: </span>{r.s?.code || '—'}</span>
               <span><span style={{ color: '#888' }}>المندوب: </span>{r.s?.rep_name || '—'}</span>
             </Space>
           )),

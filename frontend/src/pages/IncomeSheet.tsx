@@ -334,7 +334,6 @@ const IncomeSheet: React.FC = () => {
         <Table size="small" rowKey="account_id" dataSource={line.accounts} pagination={false}
           onRow={(r: any) => ({ onClick: () => openAccount(r.account_id), style: { cursor: 'pointer' } })}
           columns={[
-            { title: 'الكود', dataIndex: 'code' },
             { title: 'الحساب', dataIndex: 'name' },
             { title: 'الحركة', dataIndex: 'amount', align: 'left', render: money },
           ]} />
@@ -1104,8 +1103,8 @@ const SettingsTab: React.FC<{ branchId?: number; canEdit: boolean; onSaved: () =
               placeholder={cfg.marketing.coupon_item_name || 'اختر الصنف'}
               value={cfg.marketing.coupon_item_id ?? undefined}
               onChange={(v) => set(['marketing', 'coupon_item_id'], v ?? null)}
-              optionFilterProp="label"
-              options={items.map((i: any) => ({ value: i.id, label: `${i.name} — ${i.code}` }))} />
+              filterOption={(input, o: any) => `${o?.label ?? ''} ${o?.search ?? ''}`.toLowerCase().includes(input.toLowerCase())}
+              options={items.map((i: any) => ({ value: i.id, label: i.name, search: i.code || '' }))} />
           </Col>
           <Col xs={24} md={8}>
             <div style={{ color: '#64748b', fontSize: 12 }}>شريحة السعر</div>
@@ -1157,7 +1156,6 @@ const SettingsTab: React.FC<{ branchId?: number; canEdit: boolean; onSaved: () =
         extra={<Input.Search allowClear placeholder="بحث" onSearch={setAccFilter} style={{ width: 200 }} />}>
         <Table size="small" rowKey="account_id" dataSource={accounts} pagination={{ pageSize: 25 }}
           columns={[
-            { title: 'الكود', dataIndex: 'code', width: 120 },
             { title: 'الحساب', dataIndex: 'name' },
             { title: 'تحت', dataIndex: 'parent_name' },
             { title: 'البند', dataIndex: 'group', render: (g: string) => g || '—' },

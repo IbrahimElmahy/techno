@@ -5,7 +5,6 @@ export interface QuotePrintOptions {
   logo: boolean;
   companyName: boolean;
   customer: boolean;
-  codeColumn: boolean;
   itemColumn: boolean;
   unitColumn: boolean;
   quantityColumn: boolean;
@@ -23,7 +22,6 @@ export const QUOTE_PRINT_LABELS: { key: keyof QuotePrintOptions; label: string }
   { key: 'logo', label: 'شعار الشركة' },
   { key: 'companyName', label: 'اسم الشركة' },
   { key: 'customer', label: 'اسم العميل' },
-  { key: 'codeColumn', label: 'عمود الكود' },
   { key: 'itemColumn', label: 'عمود اسم الصنف' },
   { key: 'unitColumn', label: 'عمود الوحدة' },
   { key: 'quantityColumn', label: 'عمود الكمية' },
@@ -41,7 +39,6 @@ export const DEFAULT_QUOTE_PRINT_OPTIONS: QuotePrintOptions = {
   logo: true,
   companyName: true,
   customer: true,
-  codeColumn: true,
   itemColumn: true,
   unitColumn: false,
   quantityColumn: true,

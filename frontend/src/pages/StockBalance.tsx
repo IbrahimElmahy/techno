@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button, Col, Empty, Input, Row, Spin, Tag } from 'antd';
+import { Button, Col, Empty, Input, Row, Spin } from 'antd';
 import { FilterTable as Table } from '../components/FilterTable';
 import { ClearOutlined, DatabaseOutlined, SearchOutlined } from '@ant-design/icons';
 import ListPage from '../components/ListPage';
@@ -241,7 +241,6 @@ export default function StockBalance() {
                   background: selectedId === p.id ? '#eef7e8' : undefined,
                   borderInlineStart: selectedId === p.id ? '3px solid #6AB42D' : '3px solid transparent',
                 }}>
-                <span style={{ color: '#6b6b6b', fontSize: 14, direction: 'ltr' }}>{p.code || '-'}</span>
                 <span style={{ fontWeight: selectedId === p.id ? 700 : 400 }}>{p.name}</span>
               </div>
             ))}
@@ -260,9 +259,6 @@ export default function StockBalance() {
             <>
               <div style={{ marginBottom: 10 }}>
                 <b style={{ fontSize: 16 }}>{balance.item.name}</b>
-                {balance.item.code && (
-                  <Tag style={{ marginInlineStart: 8, direction: 'ltr' }}>{balance.item.code}</Tag>
-                )}
               </div>
 
               <Row gutter={[8, 8]}>

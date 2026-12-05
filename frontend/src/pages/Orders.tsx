@@ -368,7 +368,6 @@ export default function Orders() {
       const net = lineNet(l) * ratio;
       return {
         no: i + 1,
-        code: items.find((x) => x.id === (l as any).item_id)?.code ?? '',
         item: l.item_name ?? `صنف #${(l as any).item_id ?? ''}`,
         unit: l.unit ?? 'الأساسية',
         quantity: q,
@@ -388,7 +387,7 @@ export default function Orders() {
     const round = (v: number) => (op.decimals ? Math.round(v * 100) / 100 : Math.round(v));
     type XRow = Record<string, string | number | null>;
     const rows: XRow[] = lines.map((l) => ({
-      no: l.no, code: l.code, item: l.item, unit: l.unit, quantity: l.quantity,
+      no: l.no, item: l.item, unit: l.unit, quantity: l.quantity,
       price: round(l.price), gross: round(l.gross), pct: l.pct > 0.005 ? l.pct : null, net: round(l.net),
     }));
     rows.push({});
@@ -403,7 +402,6 @@ export default function Orders() {
     const name = `${o.kind === 'sale' ? 'عرض أسعار' : 'تسعيرة شراء'} ${o.document_number || ''}`.trim();
     exportExcel(name, [
       { title: 'م', value: 'no' },
-      ...pick(op.codeColumn, 'الكود', 'code'),
       ...pick(op.itemColumn, 'اسم الصنف', 'item'),
       ...pick(op.unitColumn, 'الوحدة', 'unit'),
       ...pick(op.quantityColumn, 'الكمية', 'quantity'),
@@ -422,7 +420,6 @@ export default function Orders() {
     const { lines } = quoteNumbers(o);
     const rows = lines.map((l) => ({
       no: l.no,
-      code: l.code,
       item: l.item,
       unit: l.unit,
       quantity: qty(l.quantity),
@@ -435,7 +432,6 @@ export default function Orders() {
     const pick = (on: boolean, col: PrintColumn<Row>) => (on ? [col] : []);
     const columns: PrintColumn<Row>[] = [
       { title: '#', value: 'no', center: true },
-      ...pick(op.codeColumn, { title: 'الكود', value: 'code', center: true }),
       ...pick(op.itemColumn, { title: 'اسم الصنف', value: 'item', center: true }),
       ...pick(op.unitColumn, { title: 'الوحدة', value: 'unit', center: true }),
       ...pick(op.quantityColumn, { title: 'الكمية', value: 'quantity', numeric: true, center: true }),

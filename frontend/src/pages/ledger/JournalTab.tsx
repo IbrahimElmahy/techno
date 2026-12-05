@@ -106,12 +106,12 @@ export default function JournalTab() {
 
   const acctLabel = (id: number) => {
     const a = leaves.find((x) => x.id === id);
-    return a ? `${a.code ?? ''} ${a.name ?? a.id}` : `حساب #${id}`;
+    return a ? String(a.name ?? a.id) : `حساب #${id}`;
   };
   const ccLabel = (id: number | null | undefined) => {
     if (!id) return null;
     const c = costCenters.find((x) => x.id === id);
-    return c ? `${c.code} — ${c.name}` : `مركز #${id}`;
+    return c ? c.name : `مركز #${id}`;
   };
 
   const totalDebit = lines.filter((l) => l.direction === 'debit').reduce((s, l) => s + l.amount, 0);

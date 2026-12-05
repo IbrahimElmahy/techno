@@ -520,7 +520,6 @@ export default function Payroll() {
     return [...seen.entries()].map(([id, name]) => ({ id, name }));
   }, [branchEmps]);
   const empColumns: ColumnsType<EmpRow> = [
-    { title: 'رقم', dataIndex: 'code', key: 'code', width: 110, render: (v: string) => <Tag>{v}</Tag> },
     { title: 'الموظف', dataIndex: 'name', key: 'name',
       render: (v: string, r) => (
         <Space size={4}>

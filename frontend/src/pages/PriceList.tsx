@@ -143,7 +143,6 @@ export default function PriceList() {
   };
 
   const columns = [
-    { title: 'الكود', dataIndex: 'code', key: 'code', width: 110 },
     { title: 'الصنف', dataIndex: 'name', key: 'name', width: 220, ellipsis: true },
     { title: 'الفئة', dataIndex: 'category', key: 'category', width: 130, ellipsis: true },
     ...fields.map((f) => ({
@@ -156,12 +155,12 @@ export default function PriceList() {
       sorter: (a: Row, b: Row) => (a.last_change || '').localeCompare(b.last_change || '') },
   ];
   const exportRows = shown.map((r) => ({
-    code: r.code, name: r.name, category: r.category,
+    name: r.name, category: r.category,
     ...Object.fromEntries(fields.map((f) => [f.key, r.prices[f.key]?.price ?? ''])),
     last_change: r.last_change,
   }));
   const cols = useTableColumns('price-list', columns as any, {
-    locked: ['code', 'name'],
+    locked: ['name'],
     defaultHidden: ['semi_commercial', 'semi_wholesale'],
     export: { name: 'قائمة الأسعار', rows: exportRows },
   });
@@ -215,7 +214,7 @@ export default function PriceList() {
       />
 
       <Drawer open={open != null} onClose={() => setOpen(null)} width={720}
-        title={history?.item ? `${history.item.name} — ${history.item.code}` : ''}>
+        title={history?.item ? history.item.name : ''}>
         {!history ? <Spin /> : (
           <Space direction="vertical" size={20} style={{ width: '100%' }}>
             <StepChart series={Object.entries(history.series).map(([k, s], i) => ({

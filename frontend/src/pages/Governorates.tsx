@@ -39,7 +39,6 @@ export default function Governorates() {
   }, [rows, query]);
 
   const columns = [
-    { title: 'كود', dataIndex: 'id', key: 'id', width: 80 },
     {
       title: 'المحافظة', dataIndex: 'name', key: 'name', width: 260,
       render: (v: string) => <b>{v}</b>,

@@ -994,7 +994,6 @@ export default function Returns({ embedded }: { embedded?: { onExit: () => void 
         (s: number, l: any) => s + (pointValues[l.item_id] || 0) * Number(l.quantity || 0), 0),
       lines: (r.lines || []).map((l: any) => ({
         name: productName(l.item_id),
-        code: (products.find((p) => p.id === l.item_id) as any)?.code ?? null,
         itemId: l.item_id,
         quantity: l.quantity,
         unit: l.unit || unitsCache[l.item_id]?.find((u) => u.is_base)?.name || null,

@@ -462,7 +462,6 @@ export default function Purchases() {
       credit: p.credit_amount ?? 0,
       lines: (p.lines || []).map((l) => ({
         name: itemName(l.item_id),
-        code: (items.find((i) => i.id === l.item_id) as any)?.code ?? null,
         quantity: l.quantity,
         unit: (l as any).unit,
         unit_price: l.unit_price,

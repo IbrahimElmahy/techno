@@ -313,7 +313,7 @@ export default function AttendanceDevices({ employees }: { employees: any[] }) {
       ) },
     { title: 'الموظف', key: 'employee',
       render: (_: any, u) => (u.employee_id
-        ? <span><b>{u.employee_name}</b> <Tag>{u.employee_code}</Tag></span>
+        ? <b>{u.employee_name}</b>
         : <Tag color="red">غير مربوط</Tag>) },
     { title: 'البصمات', dataIndex: 'punches', width: 100 },
     { title: 'غير معالجة', dataIndex: 'unmatched_punches', width: 110,

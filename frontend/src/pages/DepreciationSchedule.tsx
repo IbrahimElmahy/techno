@@ -67,7 +67,7 @@ export default function DepreciationSchedule() {
   const columns: ColumnsType<Row> = [
     { title: 'الأصل', key: 'name', fixed: 'left', width: 260,
       render: (_: any, r) => (r.children ? <b>{r.name} ({r.children.length})</b>
-        : <span>{r.code} — {r.name}</span>) },
+        : <span>{r.name}</span>) },
     { title: 'تاريخ الشراء', dataIndex: 'acquisition_date', width: 105, render: (v) => v || '' },
     { title: 'التكلفة', children: [
       { title: 'أول المدة', ...num('cost_open') },
@@ -86,7 +86,6 @@ export default function DepreciationSchedule() {
 
   const doExport = () => exportCsv('depreciation-schedule', [
     { title: 'الفئة', value: (r: any) => r.category },
-    { title: 'الكود', value: (r: any) => r.code },
     { title: 'الأصل', value: (r: any) => r.name },
     { title: 'تاريخ الشراء', value: (r: any) => r.acquisition_date },
     ...NUM_KEYS.map((k) => ({ title: NUM_LABELS[k as string], value: (r: any) => r[k] })),

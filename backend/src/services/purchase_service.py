@@ -345,7 +345,7 @@ def create_asset_purchase(
             )
             entry_lines.append(LineInput(
                 asset.asset_account_id, Direction.debit, cost,
-                statement=f"شراء أصل {asset.code} — {asset.name}"))
+                statement=f"شراء أصل {asset.name}"))
     except FixedAssetError as exc:
         raise PurchaseError(str(exc)) from exc
 

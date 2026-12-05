@@ -170,13 +170,6 @@ export default function SubAccounts() {
 
   const columns = [
     {
-      title: 'رقم',
-      dataIndex: 'code',
-      key: 'code',
-      width: 120,
-      render: (c: string | null) => c ? <Tag color="blue">{c}</Tag> : '-',
-    },
-    {
       title: 'الحساب الرئيسي',
       key: 'parent_id',
       ellipsis: true,

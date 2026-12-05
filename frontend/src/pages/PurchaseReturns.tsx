@@ -850,7 +850,6 @@ export default function PurchaseReturns({ embedded }: { embedded?: { onExit: () 
       partyName: r.supplier_name || '-',
       lines: (r.lines || []).map((l: any) => ({
         name: l.item_name || itemName(l.item_id),
-        code: (items.find((i) => i.id === l.item_id) as any)?.code ?? null,
         quantity: l.quantity,
         unit: l.unit ?? null,
         unit_price: l.unit_price ?? 0,

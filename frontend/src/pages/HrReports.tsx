@@ -303,7 +303,6 @@ export default function HrReports() {
       render: (_: any, r: any) => (r.applied
         ? <Tag color="green">تم الخصم</Tag> : <Tag>لم يُخصم بعد</Tag>) },
   ] : [
-    { title: 'الكود', dataIndex: 'code', ...textColumn(rows, (r: any) => r.code) },
     { title: 'التعيين', dataIndex: 'hire_date', ...dateColumn<any>((r) => r.hire_date) },
     { title: 'الوظيفة', dataIndex: 'job_title', ...textColumn(rows, (r: any) => r.job_title) },
     { title: 'الحالة', dataIndex: 'label', ...textColumn(rows, (r: any) => r.label),

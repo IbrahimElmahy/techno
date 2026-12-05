@@ -43,7 +43,6 @@ export interface WorkOrderDoc {
 
 export interface WorkOrderNames {
   itemName: (id: number) => string;
-  itemCode: (id: number) => string;
   itemUnit: (id: number) => string;
   whName: (id: number | null | undefined) => string;
   branchName: (id: number | null) => string;
@@ -75,7 +74,6 @@ const SHEET_CSS = `
     border: 1px solid #444; padding: 6px 8px; font-size: 12.5px; vertical-align: top; color: #000;
   }
   .prod-name { font-weight: 700; font-size: 13px; line-height: 1.5; }
-  .prod-code { color: #2b2b2b; font-size: 11.5px; direction: ltr; display: block; }
   .kv { margin-top: 5px; font-size: 12px; color: #1a1a1a; }
   .kv b { color: #000; }
   .pen {
@@ -92,7 +90,6 @@ const SHEET_CSS = `
     text-align: center;
   }
   table.mat td.nm { text-align: right; font-weight: 600; }
-  table.mat td.cd { direction: ltr; color: #2b2b2b; font-size: 11.5px; }
   table.mat tr:last-child td { border-bottom: none; }
   .none { color: #444; font-size: 12px; }
   .hdr-note {
@@ -113,13 +110,12 @@ export function printWorkOrder(
     const mats = mine.length
       ? `<table class="mat">
            <thead><tr>
-             <th style="width:38%">الخامة</th><th style="width:20%">الكود</th>
+             <th style="width:58%">الخامة</th>
              <th style="width:20%">من مخزن</th><th style="width:11%">المطلوب</th>
              <th style="width:11%">المنصرف</th>
            </tr></thead>
            <tbody>${mine.map((m) => `<tr>
              <td class="nm">${esc(n.itemName(m.item_id))}</td>
-             <td class="cd">${esc(n.itemCode(m.item_id))}</td>
              <td>${esc(n.whName(m.warehouse_id))}</td>
              <td><b>${qty(m.planned_quantity)}</b> ${esc(n.itemUnit(m.item_id))}</td>
              <td><span class="pen"></span></td>
@@ -131,7 +127,6 @@ export function printWorkOrder(
       <td style="width:8%;text-align:center">${i + 1}</td>
       <td style="width:30%">
         <span class="prod-name">${esc(n.itemName(p.item_id))}</span>
-        <span class="prod-code">${esc(n.itemCode(p.item_id))}</span>
         <div class="kv">المطلوب <b>${qty(p.planned_quantity || p.quantity)}
           ${esc(n.itemUnit(p.item_id))}</b></div>
         <div class="kv">مخزن الاستلام <b>${esc(n.whName(p.warehouse_id))}</b></div>

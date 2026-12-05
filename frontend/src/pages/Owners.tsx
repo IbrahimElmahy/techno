@@ -27,7 +27,7 @@ import { useTableColumns } from '../components/ColumnSettings';
 import ListPage from '../components/ListPage';
 import { numeralsLocale } from '../utils/money';
 
-const { Text, Title } = Typography;
+const { Title } = Typography;
 
 interface OwnerListItem {
   id: number;
@@ -182,12 +182,6 @@ export default function Owners() {
   }, [territories]);
 
   const rawColumns: ColumnsType<OwnerListItem> = [
-    {
-      title: 'كود المالك',
-      dataIndex: 'code',
-      width: 110,
-      render: (v: string | null) => <Text code>{v || '—'}</Text>,
-    },
     {
       title: 'اسم المالك (صاحب البيت)',
       dataIndex: 'name',
@@ -344,7 +338,6 @@ export default function Owners() {
           <Space>
             <UserOutlined />
             <span>كارت المالك: {selectedOwner?.name}</span>
-            {selectedOwner?.code && <Tag color="blue">{selectedOwner.code}</Tag>}
           </Space>
         }
         open={Boolean(selectedOwner)}

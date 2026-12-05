@@ -176,7 +176,7 @@ def _out(db: Session, a, accumulated: Decimal | None = None, full: bool = False)
         for key, aid in (("asset", a.asset_account_id), ("accumulated", a.accumulated_account_id),
                          ("expense", a.expense_account_id)):
             row = db.get(Account, aid)
-            accounts[key] = f"{row.code} — {row.name}" if row else str(aid)
+            accounts[key] = (row.name or row.code) if row else str(aid)
     return AssetOut(
         id=a.id, code=a.code, name=a.name, category=a.category, category_id=a.category_id,
         usage=a.usage or "admin", state=a.state or "running", prorata=bool(a.prorata),

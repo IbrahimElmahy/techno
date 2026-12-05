@@ -340,10 +340,7 @@ export default function AccountStatement() {
     }
   }, [asked]);
 
-  const labelOf = (a: any) => {
-    const named = a.name || a.owner_name || `حساب #${a.id}`;
-    return a.code ? `${a.code} — ${named}` : named;
-  };
+  const labelOf = (a: any) => a.name || a.owner_name || `حساب #${a.id}`;
   const branchOfCode = (code?: string | null) => (!code ? '' : code.startsWith('AL-') ? 'العلياء'
     : code.startsWith('FC-') ? 'السادات' : code.startsWith('A5') ? 'أكتوبر' : '');
   const accountOption = (a: any) => ({

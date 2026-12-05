@@ -72,7 +72,6 @@ export default function PointsYearly() {
     { title: 'التاجر', dataIndex: 'party', key: 'party', width: 200, fixed: 'left' as const },
     { title: 'المندوب', dataIndex: 'party_rep', key: 'party_rep', width: 150,
       render: (v: string | null) => v || '' },
-    { title: 'الكود', dataIndex: 'party_code', key: 'party_code', width: 110 },
     { title: 'الهاتف', dataIndex: 'party_phone', key: 'party_phone', width: 120 },
     { title: 'المحافظة', dataIndex: 'party_governorate', key: 'party_governorate', width: 110 },
     ...MONTH_KEYS.map((k, i) => ({ title: MONTHS[i], dataIndex: k, key: k, width: 80,
@@ -92,7 +91,7 @@ export default function PointsYearly() {
     ...c, filterable: false, ...(c.children ? { children: plain(c.children) } : {}),
   }));
   const cols = useTableColumns('points-yearly', plain(columns) as any, {
-    defaultHidden: ['party_code', 'party_phone', 'party_governorate'],
+    defaultHidden: ['party_phone', 'party_governorate'],
     export: { name: `مجمع نقاط ${year}`, rows: shown },
   });
 

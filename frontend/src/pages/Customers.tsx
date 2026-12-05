@@ -522,13 +522,6 @@ export default function Customers() {
 
   const columns = [
     {
-      title: 'رقم',
-      dataIndex: 'code',
-      key: 'code',
-      width: 110,
-      render: (code: string) => <Tag color="blue">{code}</Tag>,
-    },
-    {
       title: 'الفرع',
       dataIndex: 'branch_id',
       key: 'branch_id',

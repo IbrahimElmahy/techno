@@ -13,7 +13,6 @@ export interface PrintOptions {
   paidAndRemaining: boolean;
   paymentMethod: boolean;
   date: boolean;
-  codeColumn: boolean;
   warehouseColumn: boolean;
   unitColumn: boolean;
   discountColumn: boolean;
@@ -37,7 +36,6 @@ export const PRINT_OPTION_LABELS: { key: keyof PrintOptions; label: string }[] =
   { key: 'paidAndRemaining', label: 'المدفوع والمتبقي' },
   { key: 'paymentMethod', label: 'طريقة السداد' },
   { key: 'date', label: 'التاريخ' },
-  { key: 'codeColumn', label: 'عمود كود الصنف' },
   { key: 'warehouseColumn', label: 'عمود المخزن' },
   { key: 'unitColumn', label: 'عمود الوحدة' },
   { key: 'discountColumn', label: 'عمود الخصم' },
@@ -61,7 +59,6 @@ export const DEFAULT_PRINT_OPTIONS: PrintOptions = {
   paidAndRemaining: true,
   paymentMethod: true,
   date: true,
-  codeColumn: true,
   warehouseColumn: true,
   unitColumn: true,
   discountColumn: true,

@@ -125,7 +125,6 @@ export default function TechnicianStatement() {
   };
 
   const columns = [
-    { title: 'الكود', dataIndex: 'code', key: 'code', width: 130, render: (v: string | null) => v || '-' },
     { title: 'الاسم', dataIndex: 'name', key: 'name',
       render: (v: string, r: Row) => <a onClick={() => setOpen(r)}>{v}</a> },
     ...(scope === 'all' ? [{ title: 'النوع', dataIndex: 'customer_type', key: 'customer_type', width: 90,
@@ -311,7 +310,6 @@ function TechnicianDrawer({ row, year, params, onClose, onOpenCard }: {
       title={row && (
         <Space size={8} wrap>
           <span>كشف حساب الفني: {row.name}</span>
-          {row.code && <Tag color="blue">{row.code}</Tag>}
           {row.phone && <span style={{ color: '#8c8c8c', fontWeight: 400 }}>{row.phone}</span>}
         </Space>
       )}

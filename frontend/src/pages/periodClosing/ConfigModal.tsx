@@ -47,7 +47,7 @@ export default function ConfigModal({ open, branchId, onClose, onSaved, editable
       byParent.get(p)!.push(a);
     }
     const build = (p: number | null): any[] => (byParent.get(p) || []).map((a) => ({
-      value: a.id, title: `${a.name || ''} ${a.code ? `(${a.code})` : ''}`, children: build(a.id),
+      value: a.id, title: a.name || '', search: a.code || '', children: build(a.id),
     }));
     return build(null);
   }, [cfg]);
@@ -187,7 +187,8 @@ export default function ConfigModal({ open, branchId, onClose, onSaved, editable
                       <b>{label as string}</b>
                       {cfg.accounts_default?.[kk] && same(accounts[kk], cfg.accounts[kk]) && <Tag>تلقائي</Tag>}
                     </Space>
-                    <TreeSelect treeData={tree} multiple showSearch treeNodeFilterProp="title" style={{ width: '100%' }}
+                    <TreeSelect treeData={tree} multiple showSearch
+                      filterTreeNode={(input, node: any) => `${node.title ?? ''} ${node.search ?? ''}`.toLowerCase().includes(input.toLowerCase())} style={{ width: '100%' }}
                       value={accounts[kk] || []} disabled={!editable}
                       onChange={(v) => setAccounts({ ...accounts, [kk]: v as number[] })} />
                   </div>

@@ -268,7 +268,6 @@ export default function FixedAssets() {
   const categoryOptions = categories.filter((c) => c.active).map((c) => ({ value: c.id, label: c.name }));
 
   const columns: ColumnsType<Asset> = [
-    { title: 'الكود', dataIndex: 'code', width: 105, render: (v: string) => <Tag>{v}</Tag> },
     { title: 'الأصل', dataIndex: 'name', ellipsis: true, render: (v: string) => <b>{v}</b> },
     { title: 'الفئة', dataIndex: 'category', width: 130, ellipsis: true, render: (v) => v || '-' },
     { title: 'تاريخ الشراء', dataIndex: 'acquisition_date', width: 110,
@@ -487,7 +486,7 @@ export default function FixedAssets() {
         <Card className="fa-doc" title={(
           <Space wrap>
             <Button type="text" icon={<ArrowLeftOutlined />} onClick={closeDoc}>الأصول الثابتة</Button>
-            <span>/ {isNew ? 'أصل جديد' : current?.code}</span>
+            <span>/ {isNew ? 'أصل جديد' : current?.name}</span>
           </Space>
         )} extra={current ? <StatusBar state={current.state} /> : <StatusBar state="draft" />}>
           <div className="fa-top">
@@ -543,7 +542,7 @@ export default function FixedAssets() {
         </>)}
 
         <TabDrawer open={entries !== null} onClose={() => setEntries(null)} width={560}
-          placement="left" title={`قيود ${current?.code || ''}`}>
+          placement="left" title={`قيود ${current?.name || ''}`}>
           <Table size="small" rowKey="entry_id" dataSource={entries || []} pagination={false}
             summary={() => null}
             columns={[

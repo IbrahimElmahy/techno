@@ -245,7 +245,7 @@ def list_purchases(
     warehouses = {w.id: w for w in db.scalars(select(Warehouse)).all()}
     branches = {b.id: b.name for b in db.scalars(select(Branch)).all()}
     accounts = {
-        a.id: (f"{a.code} {a.name}" if a.code and a.name else (a.name or a.code))
+        a.id: (a.name or a.code)
         for a in db.scalars(select(Account)).all()
     }
 

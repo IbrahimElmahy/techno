@@ -66,7 +66,6 @@ export default function AccountTree({ sections, footer, onOpenAccount }: {
               <span className="at-caret">{kids ? (isOpen ? <CaretDownOutlined /> : <CaretLeftOutlined />) : null}</span>
               <span style={{ fontWeight: kids && level === 0 ? 600 : undefined }}>{n.name}</span>
             </span>
-            {n.code ? <span className="at-code">{n.code}</span> : null}
             {kids ? <span className="at-code">({n.children.length})</span> : null}
           </td>
           <td className={`num${v < 0 ? ' neg' : ''}`}>

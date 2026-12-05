@@ -41,7 +41,7 @@ function Net({ v }: { v: string | number }) {
 function MemberTag({ m }: { m: Member }) {
   const color = m.kind === 'supplier' ? 'purple' : m.role === 'موظف' ? 'gold' : m.role === 'فرع' ? 'cyan' : 'blue';
   return (
-    <Tooltip title={`${m.code || ''}${m.branch_name ? ` · ${m.branch_name}` : ''}`}>
+    <Tooltip title={m.branch_name || ''}>
       <Tag color={color} style={{ marginBottom: 4 }}>
         {m.role}: {m.name} — <span dir="ltr">{fmt(m.balance)}</span>
       </Tag>

@@ -163,7 +163,7 @@ export default function ItemProfile() {
               رجوع
             </Button>
             <Typography.Text strong style={{ fontSize: 16 }}>
-              {it ? `ملف الصنف: ${it.name} (${it.code})` : 'ملف الصنف'}
+              {it ? `ملف الصنف: ${it.name}` : 'ملف الصنف'}
             </Typography.Text>
           </Space>
         }
@@ -228,7 +228,6 @@ export default function ItemProfile() {
                   children: (
                     <>
                       <Descriptions bordered column={2} size="small">
-                        <Descriptions.Item label="الكود">{it.code}</Descriptions.Item>
                         <Descriptions.Item label="الاسم">{it.name}</Descriptions.Item>
                         <Descriptions.Item label="النوع">
                           {KIND_LABEL[it.kind] || it.kind}

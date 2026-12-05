@@ -102,7 +102,6 @@ export default function StockAnalysis() {
   const hasItem = dims.includes('item');
 
   const columns: any[] = [
-    ...(hasItem ? [{ title: 'الكود', dataIndex: 'code', key: 'code', width: 110 }] : []),
     ...dims.map((d) => ({
       title: DIM_LABEL[d], dataIndex: d, key: d,
       render: d === 'item' ? (v: string, r: Row) => <a onClick={() => navigate(`/item-card?item=${r.item_id}`)}>{v}</a> : undefined,
@@ -218,7 +217,7 @@ export default function StockAnalysis() {
         <Select {...MULTI} showSearch placeholder="الصنف" value={picked(f, 'item_id')} style={{ minWidth: 220 }}
           popupMatchSelectWidth={false} onChange={(v) => setFilter('item_id', v)}
           filterOption={searchFilter} filterSort={searchRank}
-          options={activeOf('items', itemList, (i: any) => i.id, picked(f, 'item_id')).map((i: any) => ({ value: i.id, label: `${i.name} — ${i.code}` }))} />
+          options={activeOf('items', itemList, (i: any) => i.id, picked(f, 'item_id')).map((i: any) => ({ value: i.id, label: i.name, search: i.code || '' }))} />
         <Checkbox checked={includeCustody} onChange={(e) => setIncludeCustody(e.target.checked)}>عهد المناديب</Checkbox>
         <Checkbox checked={hideZero} onChange={(e) => setHideZero(e.target.checked)}>إخفاء الصفري</Checkbox>
         <Button className="sl-f-clear" icon={<ClearOutlined />}

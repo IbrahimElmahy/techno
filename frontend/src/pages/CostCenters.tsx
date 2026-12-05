@@ -129,13 +129,6 @@ export default function CostCenters() {
 
   const columns = [
     {
-      title: 'رقم',
-      dataIndex: 'code',
-      key: 'code',
-      width: 140,
-      render: (c: string) => <Tag color="geekblue">{c}</Tag>,
-    },
-    {
       title: 'الاسم',
       dataIndex: 'name',
       key: 'name',

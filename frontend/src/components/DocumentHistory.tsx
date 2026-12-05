@@ -85,7 +85,7 @@ const FIELD_LABEL: Record<string, string> = {
   product_quantity: 'كمية الإنتاج', material_cost: 'تكلفة الخامات', resource_cost: 'المصروفات',
   work_order_ref: 'رقم الإنتاج', reason: 'السبب', imported_from: 'منقول من', reversed: 'معكوس؟',
   stage: 'المرحلة', planned_quantity: 'الكمية المخططة', reviewed: 'تمت مراجعته؟',
-  line_count: 'عدد السطور', counted_count: 'المعدود منها', item_code: 'كود الصنف',
+  line_count: 'عدد السطور', counted_count: 'المعدود منها',
 };
 
 const ENUM_KEYS = new Set(['status', 'state', 'kind', 'route', 'payment_method', 'payment_state',
@@ -105,7 +105,8 @@ const VALUE_LABEL: Record<string, string> = {
 };
 
 const NOISY = new Set(['id', 'client_uuid', 'created_at', 'updated_at', 'ledger_entry_id',
-  'actor_user_id', 'stock_movement_id', 'entity_id', 'entity_type', 'version']);
+  'actor_user_id', 'stock_movement_id', 'entity_id', 'entity_type', 'version',
+  'item_code', 'account_code', 'customer_code', 'supplier_code', 'party_code', 'employee_code']);
 
 type Kind = 'items' | 'warehouses' | 'custodies' | 'accounts' | 'reps' | 'users' | 'suppliers'
   | 'customers' | 'branches' | 'treasuries' | 'costCenters';

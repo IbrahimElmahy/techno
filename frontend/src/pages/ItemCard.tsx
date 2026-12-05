@@ -174,7 +174,7 @@ export default function ItemCard() {
       { title: 'المستند',
         value: (r) => (r.source_doc_id ? `${r.source_doc_type}#${r.source_doc_id}` : '') },
     ];
-    writeCsv(`item-card-${card.item_code || card.item_id}`, cols, card.rows);
+    writeCsv(`item-card-${card.item_name || card.item_id}`, cols, card.rows);
   };
 
   const printIt = () => {
@@ -188,7 +188,7 @@ export default function ItemCard() {
       { title: 'الموقع', value: 'location' },
     ];
     printReport(
-      { title: 'كارت صنف', number: card.item_code || undefined,
+      { title: 'كارت صنف',
         meta: [['الصنف', card.item_name ?? '']] },
       cols, card.rows,
     );
@@ -320,7 +320,7 @@ export default function ItemCard() {
       icon={<ProfileOutlined />}
       title="كارت الصنف"
       subtitle={card
-        ? <>{card.item_name}{card.item_code && <span dir="ltr"> · {card.item_code}</span>}</>
+        ? card.item_name
         : undefined}
       actions={(<>
         <Button icon={<PrinterOutlined />} onClick={printIt} disabled={!card?.rows.length}>طباعة</Button>
@@ -404,7 +404,6 @@ export default function ItemCard() {
             <h4>المنتجات ({legacy.products.length})</h4>
             <PlainTable<LegacyLine> size="small" pagination={false} rowKey={(l) => `p${l.item_id}${l.location}${l.quantity}`}
               dataSource={legacy.products} columns={[
-              { title: 'الكود', dataIndex: 'item_code', width: 120 },
               { title: 'الصنف', dataIndex: 'item_name' },
               { title: 'الكمية', dataIndex: 'quantity', align: 'left' as const, width: 120,
                 render: (v: string, l: LegacyLine) => <span>{qty(v)} <span style={{ color: '#6b6b6b' }}>{l.unit}</span></span> },
@@ -413,7 +412,6 @@ export default function ItemCard() {
             <h4 style={{ marginTop: 16 }}>الخامات المصروفة ({legacy.materials.length})</h4>
             <PlainTable<LegacyLine> size="small" pagination={false} rowKey={(l) => `m${l.item_id}${l.location}${l.quantity}`}
               dataSource={legacy.materials} columns={[
-              { title: 'الكود', dataIndex: 'item_code', width: 120 },
               { title: 'الصنف', dataIndex: 'item_name' },
               { title: 'الكمية', dataIndex: 'quantity', align: 'left' as const, width: 120,
                 render: (v: string, l: LegacyLine) => <span>{qty(v)} <span style={{ color: '#6b6b6b' }}>{l.unit}</span></span> },

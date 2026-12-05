@@ -344,7 +344,7 @@ export default function SupplierProfile() {
   };
   const acctName = (id: number) => {
     const a = accountsList.find((x: any) => x.id === id);
-    return a ? (a.code ? `${a.code} — ${a.name || a.owner_name}` : (a.name || a.owner_name || `#${id}`)) : `حساب #${id}`;
+    return a ? (a.name || a.owner_name || `#${id}`) : `حساب #${id}`;
   };
   const ccName = (id: number | null | undefined) => {
     if (!id) return null;
@@ -463,7 +463,7 @@ export default function SupplierProfile() {
     ];
     printStatement({
       title: 'كشف حساب مورد',
-      account: `${s?.name ?? ''}${s?.code ? ` (${s.code})` : ''}`,
+      account: s?.name ?? '',
       mainAccount: statement.main_account_name ?? null,
       from: range ? range[0].format('YYYY/MM/DD') : null,
       to: range ? range[1].format('YYYY/MM/DD') : null,
@@ -562,7 +562,7 @@ export default function SupplierProfile() {
               رجوع
             </Button>
             <Typography.Text strong style={{ fontSize: 16 }}>
-              {s ? `ملف المورد: ${s.name} (${s.code})` : 'ملف المورد'}
+              {s ? `ملف المورد: ${s.name}` : 'ملف المورد'}
             </Typography.Text>
           </Space>
         }
@@ -628,7 +628,6 @@ export default function SupplierProfile() {
                   label: 'نظرة عامة',
                   children: (
                     <Descriptions bordered column={2} size="small">
-                      <Descriptions.Item label="الكود">{s.code}</Descriptions.Item>
                       <Descriptions.Item label="الاسم">{s.name}</Descriptions.Item>
                       <Descriptions.Item label="الهاتف">{s.phone || '-'}</Descriptions.Item>
                       <Descriptions.Item label="العنوان">{s.address || '-'}</Descriptions.Item>

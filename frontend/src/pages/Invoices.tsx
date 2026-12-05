@@ -1685,7 +1685,6 @@ function couponsTotal(inv: any): number {
       ],
       lines: (inv.lines || []).map((l: any) => ({
         name: productName(l.item_id),
-        code: (products.find((p) => p.id === l.item_id) as any)?.code ?? null,
         itemId: l.item_id,
         quantity: l.quantity,
         unit: l.unit || unitsCache[l.item_id]?.find((u) => u.is_base)?.name

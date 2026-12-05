@@ -410,8 +410,6 @@ export default function EmployeeReceivables({ host }: { host?: ReceivablesHost }
         <span>{r.account_name} <Tag color="default">حساب بلا موظف</Tag></span>
       )),
     },
-    { title: 'كود الموظف', dataIndex: 'employee_code', key: 'employee_code', width: 120,
-      render: (v: string | null) => v ?? '—' },
     { title: 'الوظيفة', dataIndex: 'job_title', key: 'job_title', width: 130, ellipsis: true,
       render: (v: string | null) => v ?? '—' },
     { title: 'القسم', dataIndex: 'department', key: 'department', width: 130, ellipsis: true,
@@ -442,7 +440,7 @@ export default function EmployeeReceivables({ host }: { host?: ReceivablesHost }
       sorter: (a, b) => (a.last_movement ?? '').localeCompare(b.last_movement ?? ''),
       render: (v: string | null) => v ?? '—' },
     { title: 'الحساب', dataIndex: 'account_name', key: 'account_name', width: 200, ellipsis: true,
-      render: (v: string | null, r) => (v ? `${v} (${r.account_code})` : '—') },
+      render: (v: string | null) => v ?? '—' },
     { title: 'حركات', dataIndex: 'ledger_lines', key: 'ledger_lines', width: 80, align: 'left' },
     { title: '', key: 'actions', width: 380, fixed: 'right', render: (_: any, r) => rowActions(r) },
   ];
@@ -546,10 +544,9 @@ export default function EmployeeReceivables({ host }: { host?: ReceivablesHost }
 
   const dueCsv: CsvColumn<DueRow>[] = [
     { title: 'الموظف', value: (r) => r.employee_name ?? `(حساب بلا موظف) ${r.account_name ?? ''}` },
-    { title: 'كود الموظف', value: (r) => r.employee_code ?? '' },
     { title: 'الوظيفة', value: (r) => r.job_title ?? '' },
     { title: 'الفرع', value: (r) => (r.branch_id ? branchName[r.branch_id] ?? '' : '') },
-    { title: 'الحساب', value: (r) => (r.account_name ? `${r.account_name} (${r.account_code})` : '') },
+    { title: 'الحساب', value: (r) => r.account_name ?? '' },
     { title: 'الذمة', value: (r) => r.ledger_balance },
     ...(advancesVisible ? [
       { title: 'السلف المتبقية', value: (r: DueRow) => r.advances_outstanding ?? '' },
