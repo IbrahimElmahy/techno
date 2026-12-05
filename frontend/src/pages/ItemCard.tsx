@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { PAGE_SIZE } from '../utils/pagination';
-import { Alert, Button, Empty, Select, Tag, message } from 'antd';
+import { Alert, Button, Descriptions, Empty, Select, Table as PlainTable, Tag, message } from 'antd';
+import { TabModal } from '../components/TabModal';
 import { FilterTable as Table } from '../components/FilterTable';
 import {
   ClearOutlined, DownloadOutlined, PrinterOutlined, ProfileOutlined, ReloadOutlined,
@@ -46,6 +47,17 @@ interface CardRow {
   quantity_in_unit: string | null;
   discount_pct: string | null;
   tax_amount: string | null;
+  legacy_production?: boolean;
+}
+
+interface LegacyLine {
+  item_id: number; item_code: string | null; item_name: string;
+  unit: string | null; quantity: string; location: string;
+}
+
+interface LegacyDoc {
+  document_number: string; a5_number: string; date: string | null; branch: string | null;
+  products: LegacyLine[]; materials: LegacyLine[];
 }
 
 interface CardOut {
@@ -184,12 +196,23 @@ export default function ItemCard() {
 
   const cardRows: CardRow[] = card?.rows ?? [];
   const openDoc = useOpenDocument();
+  const [legacy, setLegacy] = useState<LegacyDoc | null>(null);
+  const openLegacy = (opId: number) => {
+    api.get(`/api/v1/items/legacy-production/${opId}`)
+      .then((res) => setLegacy(res.data))
+      .catch((err) => message.error(err?.response?.data?.detail?.message || 'تعذر فتح المستند'));
+  };
+  const openRow = (r: CardRow) => {
+    if (!r.source_doc_id) return;
+    if (r.legacy_production) { openLegacy(r.source_doc_id); return; }
+    const kind = docKindOf(r.source_doc_type);
+    if (kind) openDoc(kind, r.source_doc_id);
+  };
+  const canOpen = (r: CardRow) => !!r.source_doc_id
+    && (!!r.legacy_production || !!docKindOf(r.source_doc_type));
   const kb = useTableKeyboard<CardRow>({
     rows: card?.rows ?? [], rowKey: (r) => r.movement_id,
-    onOpen: (r) => {
-      const kind = docKindOf(r.source_doc_type);
-      if (kind && r.source_doc_id) openDoc(kind, r.source_doc_id);
-    },
+    onOpen: openRow,
   });
 
   const columns: ColumnsType<CardRow> = [
@@ -202,17 +225,16 @@ export default function ItemCard() {
     { title: 'نوع الحركة', dataIndex: 'movement_type',
       ...textColumn(cardRows, (r: CardRow) => r.movement_label || moveLabels[r.movement_type] || r.movement_type),
       render: (t: string, r) => {
-        const kind = docKindOf(r.source_doc_type);
         const tag = (
           <Tag color={r.direction === 'in' ? 'green' : 'red'}
-            style={kind && r.source_doc_id ? { cursor: 'pointer' } : undefined}>
+            style={canOpen(r) ? { cursor: 'pointer' } : undefined}>
             {r.movement_label || moveLabels[t] || t}
           </Tag>
         );
         return (
           <>
-            {kind && r.source_doc_id
-              ? <a onClick={(e) => { e.stopPropagation(); openDoc(kind, r.source_doc_id); }}>{tag}</a>
+            {canOpen(r)
+              ? <a onClick={(e) => { e.stopPropagation(); openRow(r); }}>{tag}</a>
               : tag}
             {r.is_reversal && <Tag color="orange">عكسي</Tag>}
           </>
@@ -265,7 +287,11 @@ export default function ItemCard() {
     { title: 'المستند', dataIndex: 'source_doc_id',
       ...textColumn(cardRows, (r: CardRow) => r.document_number),
       render: (id: number | null, r) => (id
-        ? (docKindOf(r.source_doc_type)
+        ? (r.legacy_production
+          ? <a onClick={(e) => { e.stopPropagation(); openLegacy(id); }}>
+              <Tag color="blue" style={{ cursor: 'pointer' }}>{r.document_number}</Tag>
+            </a>
+          : docKindOf(r.source_doc_type)
             ? <DocumentLink kind={docKindOf(r.source_doc_type)!} id={id} size="small"
                 label={r.document_number || `#${id}`}
                 allowEdit={r.source_doc_type === 'sale'} />
@@ -365,6 +391,37 @@ export default function ItemCard() {
           />
         </>
       )}
+      <TabModal centered open={legacy != null} onCancel={() => setLegacy(null)} footer={null}
+        width="min(900px, 96vw)" title={legacy ? `أمر إنتاج ${legacy.document_number}` : ''}>
+        {legacy && (
+          <>
+            <Descriptions size="small" column={3} style={{ marginBottom: 12 }}
+              items={[
+                { key: 'n', label: 'رقم الأمر في A5', children: legacy.a5_number },
+                { key: 'd', label: 'التاريخ', children: legacy.date ?? '-' },
+                { key: 'b', label: 'الفرع', children: legacy.branch ?? '-' },
+              ]} />
+            <h4>المنتجات ({legacy.products.length})</h4>
+            <PlainTable<LegacyLine> size="small" pagination={false} rowKey={(l) => `p${l.item_id}${l.location}${l.quantity}`}
+              dataSource={legacy.products} columns={[
+              { title: 'الكود', dataIndex: 'item_code', width: 120 },
+              { title: 'الصنف', dataIndex: 'item_name' },
+              { title: 'الكمية', dataIndex: 'quantity', align: 'left' as const, width: 120,
+                render: (v: string, l: LegacyLine) => <span>{qty(v)} <span style={{ color: '#6b6b6b' }}>{l.unit}</span></span> },
+              { title: 'المخزن', dataIndex: 'location', width: 200 },
+            ]} />
+            <h4 style={{ marginTop: 16 }}>الخامات المصروفة ({legacy.materials.length})</h4>
+            <PlainTable<LegacyLine> size="small" pagination={false} rowKey={(l) => `m${l.item_id}${l.location}${l.quantity}`}
+              dataSource={legacy.materials} columns={[
+              { title: 'الكود', dataIndex: 'item_code', width: 120 },
+              { title: 'الصنف', dataIndex: 'item_name' },
+              { title: 'الكمية', dataIndex: 'quantity', align: 'left' as const, width: 120,
+                render: (v: string, l: LegacyLine) => <span>{qty(v)} <span style={{ color: '#6b6b6b' }}>{l.unit}</span></span> },
+              { title: 'المخزن', dataIndex: 'location', width: 200 },
+            ]} />
+          </>
+        )}
+      </TabModal>
     </ListPage>
   );
 }

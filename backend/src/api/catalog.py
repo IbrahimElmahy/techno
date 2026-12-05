@@ -801,6 +801,19 @@ def item_unit_costs(
     return costing_service.unit_cost_bulk(db, wanted) if wanted else {}
 
 
+@router.get("/legacy-production/{op_id}", response_model=dict)
+def legacy_production(
+    op_id: int,
+    current: CurrentUser = Depends(require_capability(CAP_STOCK_READ)),
+    db: Session = Depends(get_db),
+) -> dict:
+    try:
+        return item_card_lib.legacy_production(
+            db, op_id, branch_id=branch_scope.visible_branch_id(current))
+    except item_card_lib.ItemCardError as exc:
+        raise HTTPException(404, {"code": "not_found", "message": str(exc)}) from exc
+
+
 @router.get("/{item_id}/card", response_model=dict)
 def item_card(
     item_id: int,

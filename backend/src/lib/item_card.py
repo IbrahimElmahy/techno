@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -358,6 +359,19 @@ def _document_detail(db: Session, item_id: int, rows: list[dict],
         for po in db.scalars(select(ProductionOrder).where(ProductionOrder.id.in_(po_ids))).all():
             detail[("production_order", po.id)] = {"document_number": po.document_number}
 
+    mfg_ids = by_type.get(StockDoc.MANUFACTURING, set())
+    if mfg_ids:
+        from src.models.manufacturing import ManufacturingOp
+
+        moved = {r["movement_id"] for r in rows if r.get("_kind") == StockDoc.MANUFACTURING}
+        for op in db.scalars(select(ManufacturingOp).where(
+                ManufacturingOp.id.in_(mfg_ids),
+                ManufacturingOp.stock_movement_id.in_(moved))).all():
+            detail[(StockDoc.MANUFACTURING, op.id)] = {
+                "document_number": _LEGACY_LINE.sub("", op.document_number),
+                "legacy_production": True,
+            }
+
     expiry_of: dict[tuple[str, int], str] = {}
     for m in db.scalars(select(StockBatchMovement).where(
             StockBatchMovement.item_id == item_id)).all():
@@ -378,6 +392,7 @@ def _document_detail(db: Session, item_id: int, rows: list[dict],
         else:
             r["party"] = d.get("party")
         r["document_number"] = d.get("document_number")
+        r["legacy_production"] = bool(d.get("legacy_production"))
         r["unit_price"] = d.get("unit_price")
         r["line_total"] = d.get("line_total")
         r["expiry_date"] = expiry_of.get(key)
@@ -391,6 +406,58 @@ def _document_detail(db: Session, item_id: int, rows: list[dict],
             if f and f != Decimal("1"):
                 moved = _qty(r["quantity_in"]) + _qty(r["quantity_out"])
                 r["quantity_in_unit"] = str(moved / f)
+
+
+_LEGACY_LINE = re.compile(r"-\d{3}$")
+
+
+def legacy_production(db: Session, op_id: int, *, branch_id: int | None = None) -> dict:
+    from src.models.manufacturing import ManufactureOpType, ManufacturingOp
+
+    op = db.get(ManufacturingOp, op_id)
+    if op is None or not _LEGACY_LINE.search(op.document_number):
+        raise ItemCardError("المستند غير موجود")
+    base = _LEGACY_LINE.sub("", op.document_number)
+    ops = [o for o in db.scalars(select(ManufacturingOp).where(
+        ManufacturingOp.document_number.like(f"{base}-%")).order_by(
+        ManufacturingOp.document_number)).all()
+        if _LEGACY_LINE.sub("", o.document_number) == base]
+    moves = {m.id: m for m in db.scalars(select(StockMovement).where(
+        StockMovement.id.in_([o.stock_movement_id for o in ops if o.stock_movement_id]))).all()}
+    branches = {m.branch_id for m in moves.values() if m.branch_id is not None}
+    if branch_id is not None and branches and branch_id not in branches:
+        raise ItemCardError("المستند غير موجود")
+    items = {i.id: i for i in db.scalars(select(Item).where(
+        Item.id.in_({o.item_id for o in ops}))).all()}
+    names = _location_names(db)
+    dates = sorted(str(_day(m.movement_date or m.created_at)) for m in moves.values())
+
+    def line(o) -> dict:
+        it = items.get(o.item_id)
+        kind = o.location_kind if isinstance(o.location_kind, str) else o.location_kind.value
+        return {
+            "item_id": o.item_id,
+            "item_code": it.code if it else None,
+            "item_name": it.name if it else f"#{o.item_id}",
+            "unit": it.unit_of_measure if it else None,
+            "quantity": str(o.quantity),
+            "location": names.get((kind, o.location_id), f"#{o.location_id}"),
+        }
+
+    branch_name = None
+    if len(branches) == 1:
+        from src.models.org import Branch
+
+        b = db.get(Branch, next(iter(branches)))
+        branch_name = b.name if b else None
+    return {
+        "document_number": base,
+        "a5_number": base.rsplit("MFG-", 1)[-1],
+        "date": dates[0] if dates else None,
+        "branch": branch_name,
+        "products": [line(o) for o in ops if o.op_type == ManufactureOpType.produce],
+        "materials": [line(o) for o in ops if o.op_type == ManufactureOpType.consume],
+    }
 
 
 def _location_names(db: Session) -> dict[tuple[str, int], str]:
