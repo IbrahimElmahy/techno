@@ -560,8 +560,16 @@ def run(folder: str, *, execute: bool, branch_name: str = "", prefix: str = "") 
             if done % 1000 == 0:
                 print(f"   … {done}/{len(ordered)}")
 
+        linked, left = customer_merge_service.link_orphan_accounts(db, branch.id)
         db.commit()
         _report(c)
+        print(f"\nحسابات عملاء من a5 اتربطت بكروتها: {len(linked)}")
+        for x in linked[:30]:
+            print("   ", x)
+        if left:
+            print(f"حسابات عملاء من غير كارت — محتاجة ربط يدوي: {len(left)}")
+            for x in left[:30]:
+                print("   ", x)
         print("\nتم.")
     finally:
         db.close()

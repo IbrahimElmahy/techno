@@ -77,37 +77,161 @@ def _digits(phone: str | None) -> str:
 
 
 _SUFFIX_RX = re.compile(
-    r"^(?P<base>.+?)(?:\s+|(?=[(\[]))[(\[]?\s*(?P<suf>بولي|بولى|أبيض|ابيض|وايت)\s*[)\]]?$")
+    r"^(?P<base>.+?)(?:\s*[-_/–—]\s*|\s+|(?=[(\[]))[(\[]?\s*"
+    r"(?P<suf>بولي|بولى|أبيض|ابيض|إبيض|آبيض|وايت|white)\s*[)\]]?$", re.IGNORECASE)
+_TECHNO_RX = re.compile(r"^تكنو(?:\s*[-_/–—]\s*|\s+)(?P<base>.+)$")
 SUFFIX_FAMILY = {"بولي": FAMILY_POLY, "بولى": FAMILY_POLY, "أبيض": FAMILY_WHITE,
-                 "ابيض": FAMILY_WHITE, "وايت": FAMILY_WHITE}
+                 "ابيض": FAMILY_WHITE, "إبيض": FAMILY_WHITE, "آبيض": FAMILY_WHITE,
+                 "وايت": FAMILY_WHITE, "white": FAMILY_WHITE}
+
+NOT_TRADE_TYPES = {"plumber", "owner", "employee", "سباك"}
 
 
 def twin_parts(name: str | None) -> tuple[str, str] | None:
-    n = _normalise(name)
+    n = _normalise(unicodedata.normalize("NFKC", str(name or "")).replace("ـ", ""))
     if not n or MERGED_MARK in n:
         return None
-    if n.startswith(TECHNO_PREFIX):
-        base = _normalise(n[len(TECHNO_PREFIX):])
+    t = _TECHNO_RX.match(n)
+    if t is not None:
+        base = _normalise(t.group("base"))
         return (base, FAMILY_POLY) if base else None
     m = _SUFFIX_RX.match(n)
     if m is None:
         return None
     base = _normalise(m.group("base"))
-    return (base, SUFFIX_FAMILY[m.group("suf")]) if base else None
+    return (base, SUFFIX_FAMILY[m.group("suf").casefold()]) if base else None
+
+
+def family_key(name: str | None) -> tuple[str, str | None]:
+    parts = twin_parts(name)
+    if parts is None:
+        return match_key(name or ""), None
+    return match_key(parts[0]), parts[1]
+
+
+def other_family(family: str | None) -> str:
+    return FAMILY_WHITE if family == FAMILY_POLY else FAMILY_POLY
+
+
+def are_twins(a: str | None, b: str | None) -> bool:
+    ka, fa = family_key(a)
+    kb, fb = family_key(b)
+    return bool(ka) and ka == kb and (fa is not None or fb is not None)
+
+
+def _type_of(c: Customer) -> str:
+    return str(getattr(c.customer_type, "value", c.customer_type) or "")
+
+
+def branch_cards(db: Session, branch_id: int | None) -> list[Customer]:
+    from sqlalchemy import func
+
+    from src.models.org import Territory
+
+    eff = func.coalesce(Customer.branch_id, Territory.branch_id)
+    stmt = (select(Customer).outerjoin(Territory, Territory.id == Customer.territory_id)
+            .where(Customer.active.is_(True)))
+    stmt = stmt.where(eff.is_(None) if branch_id is None else eff == branch_id)
+    return [c for c in db.scalars(stmt) if _type_of(c) not in NOT_TRADE_TYPES]
+
+
+def twin_cards(db: Session, branch_id: int | None, name: str | None,
+               exclude_id: int | None = None,
+               cards: list[Customer] | None = None) -> list[tuple[Customer, str | None]]:
+    key, fam = family_key(name)
+    if not key:
+        return []
+    out: list[tuple[Customer, str | None]] = []
+    for c in (branch_cards(db, branch_id) if cards is None else cards):
+        if c.id == exclude_id or not c.active or _type_of(c) in NOT_TRADE_TYPES:
+            continue
+        k, f = family_key(c.name)
+        if k == key and (fam is not None or f is not None):
+            out.append((c, f))
+    return out
+
+
+def resolve_twin(hits: list[tuple[Customer, str | None]],
+                 family: str | None) -> tuple[Customer, str] | None:
+    if not hits:
+        return None
+    plain = [c for c, f in hits if f is None]
+    if family is not None:
+        if len(plain) == 1:
+            return plain[0], family
+        if not plain:
+            others = {c.id: c for c, f in hits if f != family}
+            if len(others) == 1:
+                return next(iter(others.values())), family
+        return None
+    lined = {c.id: (c, f) for c, f in hits}
+    if len(lined) == 1:
+        c, f = next(iter(lined.values()))
+        return c, other_family(f)
+    return None
 
 
 def find_twin(db: Session, branch_id: int | None, name: str | None,
               exclude_id: int | None = None) -> tuple[Customer, str] | None:
-    parts = twin_parts(name)
-    if parts is None:
-        return None
-    base, family = parts
-    key = match_key(base)
-    stmt = select(Customer).where(Customer.active.is_(True))
-    stmt = stmt.where(Customer.branch_id.is_(None) if branch_id is None
-                      else Customer.branch_id == branch_id)
-    hits = [c for c in db.scalars(stmt) if c.id != exclude_id and match_key(c.name) == key]
-    return (hits[0], family) if len(hits) == 1 else None
+    return resolve_twin(twin_cards(db, branch_id, name, exclude_id), family_key(name)[1])
+
+
+def link_orphan_accounts(db: Session, branch_id: int,
+                         execute: bool = True) -> tuple[list[str], list[str]]:
+    from src.models.ledger import Account
+    from src.models.supplier import SupplierAccount
+
+    groups = {a.id for a in db.scalars(select(Account).where(
+        Account.branch_id == branch_id, Account.is_postable.is_(False)))
+        if (a.name or "").strip() == "العملاء"}
+    if not groups:
+        return [], []
+    kids: dict[int, list[Account]] = {}
+    for a in db.scalars(select(Account).where(Account.parent_id.is_not(None))):
+        kids.setdefault(a.parent_id, []).append(a)
+    under: list[Account] = []
+    todo = list(groups)
+    while todo:
+        for a in kids.get(todo.pop(), []):
+            if a.is_postable:
+                under.append(a)
+            else:
+                todo.append(a.id)
+    taken = {x for (x,) in db.execute(select(CustomerAccount.account_id))}
+    taken |= {x for (x,) in db.execute(select(SupplierAccount.account_id))}
+    orphans = [a for a in under if a.id not in taken and a.active and (a.name or "").strip()]
+    if not orphans:
+        return [], []
+    cards = branch_cards(db, branch_id)
+    fams: dict[int, list[str | None]] = {}
+    for cid, fam in db.execute(select(CustomerAccount.customer_id, CustomerAccount.family)):
+        fams.setdefault(cid, []).append(fam)
+    linked: list[str] = []
+    left: list[str] = []
+    for a in orphans:
+        key, fam = family_key(a.name)
+        same = [c for c in cards if family_key(c.name)[0] == key]
+        plain = [c for c in same if family_key(c.name)[1] is None]
+        if len(plain) == 1:
+            card, family = plain[0], fam
+        elif not plain and len(same) == 1:
+            card = same[0]
+            own = family_key(card.name)[1]
+            family = None if fam == own else (fam or other_family(own))
+        else:
+            left.append(a.name)
+            continue
+        have = fams.get(card.id, [])
+        if (family is None and have) or (family is not None and family in have):
+            left.append(a.name)
+            continue
+        if execute:
+            db.add(CustomerAccount(customer_id=card.id, account_id=a.id, family=family))
+        fams.setdefault(card.id, []).append(family)
+        linked.append(f"{a.name} → {card.name}" + (f" — {family}" if family else ""))
+    if execute:
+        db.flush()
+    return linked, left
 
 
 def _line_counts(db: Session, account_ids) -> dict[int, int]:
@@ -298,6 +422,16 @@ def apply(db: Session, *, dry_run: bool = True, limit: int | None = None,
         db.flush()
     if account_changes:
         db.execute(update(CustomerAccount), account_changes)
+        from src.models.ledger import Account
+
+        names = {c["id"]: c for c in account_changes}
+        for acc in db.scalars(select(CustomerAccount).where(
+                CustomerAccount.id.in_(list(names)))):
+            keep = customers.get(names[acc.id]["customer_id"])
+            account = db.get(Account, acc.account_id)
+            if keep is not None and account is not None:
+                account.name = f"{_normalise(keep.name)} {names[acc.id]['family']}"[:160]
+        db.flush()
     if customer_changes:
         db.execute(update(Customer), customer_changes)
     for dupe_id, keep_id in moved.items():

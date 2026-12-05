@@ -13,7 +13,7 @@ from src.models.customer import Customer
 from src.models.org import Branch, Territory
 from src.models.role import Role, RoleName
 from src.models.user import User
-from src.services.customer_merge_service import match_key, twin_parts
+from src.services.customer_merge_service import are_twins, match_key, twin_cards, twin_parts
 
 SOURCES = {
     "a5cust_aliaa2026.tsv": ("العلياء", "AL-"),
@@ -63,6 +63,11 @@ def run(folder: str, *, execute: bool) -> None:
         for c in all_customers:
             if c.active and c.branch_id is not None:
                 by_name.setdefault((c.branch_id, match_key(c.name)), c)
+        cards_of: dict[int, list[Customer]] = {}
+        for c in all_customers:
+            if c.active and c.branch_id is not None:
+                cards_of.setdefault(c.branch_id, []).append(c)
+        pending: dict[int, list[str]] = {}
         poly: list[tuple[str, str, Customer]] = []
         busy: set[int] = set()
         for sql in ("SELECT DISTINCT customer_id FROM customer_account",
@@ -122,6 +127,15 @@ def run(folder: str, *, execute: bool) -> None:
                                 updates.append((c, "rep_id", c.rep_id, None))
                         continue
                 if c is None:
+                    hits = twin_cards(db, branch.id, name, cards=cards_of.get(branch.id, []))
+                    if hits:
+                        poly.append((code, name, hits[0][0]))
+                        notes["اسم بخط لكارت موجود — مااتعملش كارت"] += 1
+                        continue
+                    if any(are_twins(name, n) for n in pending.get(branch.id, [])):
+                        notes["اسم بخط لكارت جديد في نفس التشغيل — مااتعملش كارت"] += 1
+                        continue
+                    pending.setdefault(branch.id, []).append(name)
                     terr = terrs.get(_clean(r.get("area", ""))) or fallback
                     created.append((code, name))
                     if execute:
@@ -137,6 +151,8 @@ def run(folder: str, *, execute: bool) -> None:
                         db.add(c)
                         db.flush()
                         by_code[code] = c
+                        by_name.setdefault((branch.id, match_key(name)), c)
+                        cards_of.setdefault(branch.id, []).append(c)
                     continue
 
                 ctype = getattr(c.customer_type, "value", c.customer_type)

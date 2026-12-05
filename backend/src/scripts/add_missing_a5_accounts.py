@@ -150,8 +150,19 @@ def run(folder: str, *, branch_name: str, prefix: str, execute: bool) -> int:
                 is_postable=True, is_system=False,
                 branch_id=branch.id, active=True))
             made += 1
+        db.flush()
+        from src.services import customer_merge_service
+
+        linked, left = customer_merge_service.link_orphan_accounts(db, branch.id)
         db.commit()
         print(f"\nاتعمل {made} حساب.")
+        print(f"حسابات عملاء اتربطت بكروتها: {len(linked)}")
+        for x in linked[:30]:
+            print("   ", x)
+        if left:
+            print(f"حسابات عملاء من غير كارت لسه: {len(left)} — بتتربط بعد import_a5_docs")
+            for x in left[:30]:
+                print("   ", x)
         print("شغّل `import_a5_ledger` بعده عشان القيود الجديدة تنزل كاملة،"
               " و`rebuild_a5_ledger` للقيود اللي اتجمّدت ناقصة قبل كده.")
         return 0

@@ -85,10 +85,10 @@ def require_account(db: Session, customer_id: int, *, family: str | None = None)
     except customer_merge_service.MergeError:
         if not family or not _keeps_own_family_accounts(db, customer):
             raise
-        return open_account(db, customer, family=family)
+        return _family_account(db, customer, family)
     if acc is not None:
         if family and acc.family != family and _keeps_own_family_accounts(db, customer):
-            return open_account(db, customer, family=family)
+            return _family_account(db, customer, family)
         return acc
     if _norm_type(customer.customer_type) in NO_RECEIVABLE_TYPES:
         raise CustomerError(
@@ -105,6 +105,32 @@ def require_account(db: Session, customer_id: int, *, family: str | None = None)
             db.add(link)
             db.flush()
             return link
+    return open_account(db, customer, family=family)
+
+
+def _family_account(db: Session, customer: Customer, family: str) -> CustomerAccount:
+    from src.models.ledger import LedgerLine
+
+    for link in db.scalars(select(CustomerAccount).where(
+            CustomerAccount.customer_id == customer.id,
+            CustomerAccount.family.is_(None)).order_by(CustomerAccount.id)).all():
+        account = db.get(Account, link.account_id)
+        if account is None or account.account_type != AccountType.customer_receivable:
+            continue
+        shared = db.scalar(select(func.count()).select_from(CustomerAccount).where(
+            CustomerAccount.account_id == link.account_id)) or 0
+        used = db.scalar(select(func.count()).select_from(LedgerLine).where(
+            LedgerLine.account_id == link.account_id)) or 0
+        if shared != 1 or used:
+            continue
+        link.family = family
+        account.name = f"{' '.join(customer.name.split())} {family}"[:160]
+        want = f"{customer.code}-{family}"[:40]
+        if account.code in (None, customer.code) and db.scalar(
+                select(Account.id).where(Account.code == want)) is None:
+            account.code = want
+        db.flush()
+        return link
     return open_account(db, customer, family=family)
 
 
@@ -164,15 +190,35 @@ def assert_not_twin(db: Session, *, name: str, branch_id: int | None, customer_t
                     exclude_id: int | None = None) -> None:
     from src.services import customer_merge_service
 
-    if is_after_sales_type(customer_type) or _norm_type(customer_type) in NO_RECEIVABLE_TYPES:
+    skip = customer_merge_service.NOT_TRADE_TYPES | NO_RECEIVABLE_TYPES
+    if is_after_sales_type(customer_type) or _norm_type(customer_type) in skip:
         return
 
-    twin = customer_merge_service.find_twin(db, branch_id, name, exclude_id)
-    if twin is not None:
-        keep, family = twin
-        raise CustomerError(
-            f"العميل «{keep.name}» موجود في الفرع نفسه، وحساب {family} يُفتح على كارته"
-            " ولا يحتاج إلى كارت جديد.")
+    hits = customer_merge_service.twin_cards(db, branch_id, name, exclude_id)
+    if not hits:
+        return
+    plain = [c for c, f in hits if f is None]
+    other = (plain or [c for c, _ in hits])[0]
+    raise CustomerError(
+        f"العميل «{other.name}» مسجَّل في الفرع نفسه، وحسابا الأبيض والبولي يُفتحان على كارت واحد؛"
+        f" لا يمكن تسجيل كارت آخر باسم «{name.strip()}». افتح كارت «{other.name}» وعدّل اسمه"
+        " إن لزم.")
+
+
+def sync_account_names(db: Session, customer: Customer, old_name: str | None) -> None:
+    old = " ".join(str(old_name or "").split())
+    new = " ".join(str(customer.name or "").split())
+    if not old or old == new:
+        return
+    for link in db.scalars(select(CustomerAccount).where(
+            CustomerAccount.customer_id == customer.id)).all():
+        account = db.get(Account, link.account_id)
+        if account is None or account.account_type == AccountType.supplier_payable:
+            continue
+        shown = " ".join(str(account.name or "").split())
+        fam = link.family
+        if shown == old or (fam and shown == f"{old} {fam}"):
+            account.name = (f"{new} {fam}" if fam else new)[:160]
 
 
 def assert_service_rep(db: Session, *, service_rep_id: int, branch_id: int | None) -> None:
@@ -223,6 +269,7 @@ def create_customer(
     customer = Customer(
         code=_next_code(db),
         name=name,
+        branch_id=customer_branch_id(db, branch_id=branch_id, territory_id=territory_id),
         customer_type=customer_type,
         phone=phone,
         rep_id=rep_id,

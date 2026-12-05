@@ -717,13 +717,8 @@ def update_customer(
     db: Session = Depends(get_db),
 ) -> CustomerOut:
     c = _seen(db, customer_id, current)
+    was = (c.name, c.active, c.branch_id, c.territory_id, str(c.customer_type))
     if body.name is not None:
-        if body.name != c.name:
-            try:
-                customer_service.assert_not_twin(db, name=body.name, branch_id=c.branch_id,
-                                                 customer_type=c.customer_type, exclude_id=c.id)
-            except customer_service.CustomerError as exc:
-                raise HTTPException(422, {"code": "validation", "message": str(exc)}) from exc
         c.name = body.name
     if body.phone is not None:
         c.phone = body.phone.strip() or None
@@ -761,6 +756,16 @@ def update_customer(
         elif val is not None:
             setattr(c, field, val)
     _apply_card(c, body)
+    if c.active and was != (c.name, c.active, c.branch_id, c.territory_id, str(c.customer_type)):
+        try:
+            customer_service.assert_not_twin(
+                db, name=c.name, customer_type=c.customer_type, exclude_id=c.id,
+                branch_id=customer_service.customer_branch_id(
+                    db, branch_id=c.branch_id, territory_id=c.territory_id))
+        except customer_service.CustomerError as exc:
+            db.rollback()
+            raise HTTPException(422, {"code": "validation", "message": str(exc)}) from exc
+    customer_service.sync_account_names(db, c, was[0])
     contact_service.set_phones(db, PhoneOwner.customer, c.id, body.phones)
     db.flush()
     audit_service.record(db, action="customer.update", actor_user_id=current.id,

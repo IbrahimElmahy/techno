@@ -248,6 +248,14 @@ def supplier_customer_card(
         if territory_id is None:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, {
                 "code": "no_territory", "message": "لا توجد منطقة لتسجيل كارت العميل للمورد."})
+        try:
+            customer_service.assert_not_twin(
+                db, name=supplier.name, customer_type="trader",
+                branch_id=customer_service.customer_branch_id(
+                    db, branch_id=branch_id, territory_id=territory_id))
+        except customer_service.CustomerError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, {
+                "code": "validation", "message": str(exc)}) from exc
         card = Customer(code=customer_service._next_code(db), name=supplier.name,
                         customer_type="trader", phone=supplier.phone, address=supplier.address,
                         territory_id=territory_id, branch_id=branch_id, supplier_id=supplier.id)

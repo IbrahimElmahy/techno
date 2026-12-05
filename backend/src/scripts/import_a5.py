@@ -13,6 +13,7 @@ from src.models.customer import Customer
 from src.models.org import Branch, Territory
 from src.models.supplier import Supplier
 from src.models.warehouse import Warehouse, WarehouseType
+from src.services import customer_merge_service
 
 JUNK = re.compile(r"^[\s.\-_0-9@#*/\\]+$")
 
@@ -285,6 +286,10 @@ def run(folder: str, *, execute: bool, branch_name: str = "", prefix: str = "") 
                 continue
             if c is None:
                 c = cust_by_name.get(name)
+            if c is None and customer_merge_service.twin_cards(
+                    db, terr.branch_id, name, cards=list(cust_by_name.values())):
+                rep.add("خط لعميل موجود — مااتعملش كارت", False)
+                continue
             created = c is None
             if c is None:
                 c = Customer(code=f"{prefix}A5-{r[0]}", name=name, customer_type="trader",

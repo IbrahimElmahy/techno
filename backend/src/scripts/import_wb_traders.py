@@ -13,6 +13,7 @@ from src.models.customer import Customer
 from src.models.org import Branch, Governorate, Territory
 from src.models.user import User
 from src.scripts.wb_profile import ALIAA, WbProfile, dir_from_argv, profile_from_argv
+from src.services import customer_merge_service
 
 ALIAS: dict[str, str] = ALIAA.trader_alias
 
@@ -46,6 +47,8 @@ def run(folder: str, *, execute: bool, profile: WbProfile = ALIAA) -> None:
         for u in db.scalars(select(User)).all():
             reps.setdefault(_norm_rep(u.full_name), u)
         by_code = {c.code: c for c in db.scalars(select(Customer)).all() if c.code}
+        branch_cards = customer_merge_service.branch_cards(db, branch.id)
+        new_names: list[str] = []
 
         made: list[tuple[str, dict[str, str], User | None]] = []
         upd: list[tuple[Customer, str, object]] = []
@@ -84,6 +87,13 @@ def run(folder: str, *, execute: bool, profile: WbProfile = ALIAA) -> None:
             code = profile.trader_prefix + rid
             c = by_code.get(code)
             if c is None:
+                hits = customer_merge_service.twin_cards(db, branch.id, name, cards=branch_cards)
+                if hits or any(customer_merge_service.are_twins(name, n) for n in new_names):
+                    problems.append(f"{rid} «{name}»: خط لعميل له كارت بالفعل"
+                                    + (f" «{hits[0][0].name}»" if hits else "")
+                                    + " — مااتعملش كارت")
+                    continue
+                new_names.append(name)
                 made.append((code, r, rep))
                 continue
             notes["موجود — بيتحدّث"] += 1
