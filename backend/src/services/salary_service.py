@@ -1095,16 +1095,7 @@ def pay(db: Session, *, run_id: int, actor_user_id: int, treasury_id: int | None
                          entity_type="payroll_run", entity_id=run.id,
                          after={"paid": len(lines), "total": str(total),
                                 "ledger_entry_id": entry.id})
-    insurance = to_money(sum((_d(x.insurance_employee) for x in lines), ZERO))
-    if insurance > ZERO:
-        remit = payroll_service.remit(
-            db, kind="insurance", amount=insurance, remit_date=pay_date or date.today(),
-            actor_user_id=actor_user_id, branch_id=run.branch_id, treasury_id=treasury_id,
-            notes=f"تأمينات مرتبات {run.year}-{run.month:02d}")
-        remit.payment_entry_id = entry.id
-        db.flush()
-    return {"paid": len(lines), "total": str(total), "ledger_entry_id": entry.id,
-            "insurance": str(insurance)}
+    return {"paid": len(lines), "total": str(total), "ledger_entry_id": entry.id}
 
 
 def unpay(db: Session, *, run_id: int, employee_id: int, actor_user_id: int) -> int:
