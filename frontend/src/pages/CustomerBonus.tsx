@@ -264,9 +264,10 @@ export default function CustomerBonus() {
     },
     totalCol('مسحوبات البولي', 'poly_sales'),
     totalCol('إجمالي البونص', 'poly_bonus'),
-    totalCol('بونص مدفوع', 'poly_paid'),
-    totalCol('بونص البولي', 'poly_due', true),
-    totalCol('بونص الأبيض', 'white_due', true),
+    totalCol('بونص مدفوع بولي', 'poly_paid'),
+    totalCol('باقي بونص بولي', 'poly_due', true),
+    totalCol('بونص مدفوع أبيض', 'white_paid'),
+    totalCol('باقي بونص أبيض', 'white_due', true),
     totalCol('مسحوبات الأبيض', 'white_sales'),
     totalCol('إجمالي المسحوبات', 'total_sales'),
   ];
@@ -276,9 +277,10 @@ export default function CustomerBonus() {
     { title: 'اسم العميل', dataIndex: 'customer_name' },
     { title: 'مسحوبات البولي', dataIndex: 'poly_sales', render: (v: string) => num(v) },
     { title: 'إجمالي البونص', dataIndex: 'poly_bonus', render: (v: string) => num(v) },
-    { title: 'بونص مدفوع', dataIndex: 'poly_paid', render: (v: string) => num(v) },
-    { title: 'بونص البولي', dataIndex: 'poly_due', render: (v: string) => num(v) },
-    { title: 'بونص الأبيض', dataIndex: 'white_due', render: (v: string) => num(v) },
+    { title: 'بونص مدفوع بولي', dataIndex: 'poly_paid', render: (v: string) => num(v) },
+    { title: 'باقي بونص بولي', dataIndex: 'poly_due', render: (v: string) => num(v) },
+    { title: 'بونص مدفوع أبيض', dataIndex: 'white_paid', render: (v: string) => num(v) },
+    { title: 'باقي بونص أبيض', dataIndex: 'white_due', render: (v: string) => num(v) },
     { title: 'مسحوبات الأبيض', dataIndex: 'white_sales', render: (v: string) => num(v) },
     { title: 'إجمالي المسحوبات', dataIndex: 'total_sales', render: (v: string) => num(v) },
   ];
@@ -414,7 +416,7 @@ export default function CustomerBonus() {
       >
         <Table
           className="sl-table" rowKey="customer_id" size="middle" bordered loading={loading}
-          dataSource={filtered} columns={columns} scroll={{ x: 1250 }}
+          dataSource={filtered} columns={columns} scroll={{ x: 1370 }}
           pagination={{ pageSize: PAGE_SIZE, showSizeChanger: true }}
           onRow={(r) => ({ onClick: () => openDetail(r.customer_id), style: { cursor: 'pointer' } })}
         />
