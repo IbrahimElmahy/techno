@@ -153,6 +153,7 @@ def _row(plan: CustomerBonusPlan, customer: Customer, rep: str | None,
         "phone": customer.phone, "address": customer.address,
         "start_date": str(plan.start_date), "active": plan.active, "notes": plan.notes,
         "poly_pct": str(plan.poly_pct), "white_pct": str(plan.white_pct),
+        "poly_parts": (plan.poly_parts.split(",") if plan.poly_parts else [str(plan.poly_pct)]),
         "opening_poly_paid": str(to_money(plan.opening_poly_paid or 0)),
         "opening_white_paid": str(to_money(plan.opening_white_paid or 0)),
     }
@@ -263,7 +264,10 @@ def statement(db: Session, *, customer_id: int, branch_id: int | None) -> dict:
 
 def save_plan(db: Session, *, customer_id: int, poly_pct, white_pct, start_date: date,
               opening_poly_paid, opening_white_paid, notes: str | None,
-              active: bool) -> CustomerBonusPlan:
+              active: bool, poly_parts: list | None = None) -> CustomerBonusPlan:
+    parts = [Decimal(str(v)) for v in (poly_parts or []) if v is not None and Decimal(str(v)) > 0]
+    if parts:
+        poly_pct = sum(parts, Decimal("0"))
     if db.get(Customer, customer_id) is None:
         raise BonusError("العميل غير موجود.")
     for v in (poly_pct, white_pct):
@@ -275,6 +279,7 @@ def save_plan(db: Session, *, customer_id: int, poly_pct, white_pct, start_date:
         db.add(plan)
     plan.poly_pct = Decimal(str(poly_pct))
     plan.white_pct = Decimal(str(white_pct))
+    plan.poly_parts = ",".join(f"{v.normalize():f}" for v in parts) if len(parts) > 1 else None
     plan.start_date = start_date
     plan.opening_poly_paid = to_money(opening_poly_paid or 0)
     plan.opening_white_paid = to_money(opening_white_paid or 0)

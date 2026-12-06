@@ -35,6 +35,7 @@ interface Plan {
   notes: string | null;
   poly_pct: string;
   white_pct: string;
+  poly_parts: string[];
   opening_poly_paid: string;
   opening_white_paid: string;
   poly_sales: string;
@@ -126,7 +127,7 @@ export default function CustomerBonus() {
     setPlanFor(null);
     planForm.resetFields();
     planForm.setFieldsValue({
-      poly_pct: 13, white_pct: 0, start_date: dayjs(), opening_poly_paid: 0, opening_white_paid: 0,
+      poly_parts: [13], white_pct: 0, start_date: dayjs(), opening_poly_paid: 0, opening_white_paid: 0,
       active: true,
     });
     setPlanOpen(true);
@@ -137,7 +138,7 @@ export default function CustomerBonus() {
     setPlanFor({ id: p.customer_id, name: p.customer_name });
     planForm.resetFields();
     planForm.setFieldsValue({
-      customer_id: p.customer_id, poly_pct: num(p.poly_pct), white_pct: num(p.white_pct),
+      customer_id: p.customer_id, poly_parts: (p.poly_parts || [p.poly_pct]).map(num), white_pct: num(p.white_pct),
       start_date: dayjs(p.start_date), opening_poly_paid: num(p.opening_poly_paid),
       opening_white_paid: num(p.opening_white_paid), notes: p.notes, active: p.active,
     });
@@ -148,7 +149,8 @@ export default function CustomerBonus() {
     setSaving(true);
     try {
       await api.put(`/api/v1/customer-bonus/${v.customer_id}`, {
-        poly_pct: v.poly_pct ?? 0,
+        poly_pct: (v.poly_parts || []).reduce((t: number, x: number | null) => t + (x || 0), 0),
+        poly_parts: (v.poly_parts || []).filter((x: number | null) => x),
         white_pct: v.white_pct ?? 0,
         start_date: (v.start_date as Dayjs).format('YYYY-MM-DD'),
         opening_poly_paid: v.opening_poly_paid ?? 0,
@@ -351,25 +353,30 @@ export default function CustomerBonus() {
     ) : null),
   };
 
-  const familyLines = (family: Family) => {
-    let running = 0;
-    return (current?.lines || []).filter((l) => l.family === family).map((l, i) => {
-      running += num(l.bonus) - num(l.paid);
-      return { ...l, seq: i + 1, running };
-    });
-  };
-  type Row = Line & { seq: number; running: number };
+  const familyLines = (family: Family) => (current?.lines || [])
+    .filter((l) => l.family === family)
+    .map((l, i) => ({ ...l, seq: i + 1 }));
+  type Row = Line & { seq: number };
   const polyLines = familyLines('بولي');
   const whiteLines = familyLines('أبيض');
+  const parts = (current?.plan.poly_parts || []).map(num);
+  const total = (rows: Row[], key: 'sales' | 'bonus' | 'paid') => rows.reduce((t, l) => t + num(l[key]), 0);
+  const partOf = (l: Row, part: number) => num(l.sales) * part / 100;
 
   const polyColumns: ColumnsType<Row> = [
     { title: 'الرقم', dataIndex: 'seq', width: 55, align: 'center' },
     { title: 'تاريخ الفترة', dataIndex: 'date', width: 100 },
     { title: 'المستند', dataIndex: 'number', width: 125, render: docCell },
     { title: 'مسحوبات الفترة', dataIndex: 'sales', width: 115, align: 'right', render: amount },
-    { title: `البونص ${current ? pct(current.plan.poly_pct) : ''}`, dataIndex: 'bonus', width: 105, align: 'right', render: amount },
-    { title: 'مدفوع', dataIndex: 'paid', width: 105, align: 'right', render: amount },
-    { title: 'مستحق', dataIndex: 'running', width: 115, align: 'right', render: (v: number) => <b>{money(v)}</b> },
+    {
+      title: 'البوانص',
+      children: parts.map((part, i) => ({
+        title: pct(String(part)), key: `part-${i}`, width: 95, align: 'right' as const,
+        render: (_: unknown, l: Row) => (num(l.sales) ? money(partOf(l, part)) : ''),
+      })),
+    },
+    { title: 'الإجمالي', dataIndex: 'bonus', width: 110, align: 'right', render: amount },
+    { title: 'المدفوع', dataIndex: 'paid', width: 110, align: 'right', render: amount },
     dropCell,
   ];
 
@@ -381,6 +388,54 @@ export default function CustomerBonus() {
     { title: 'المدفوع', dataIndex: 'paid', width: 100, align: 'right', render: amount },
     dropCell,
   ];
+
+  const Cell = Table.Summary.Cell;
+  const polyFooter = () => {
+    const bonus = total(polyLines, 'bonus');
+    const paid = total(polyLines, 'paid');
+    const n = parts.length;
+    return (
+      <Table.Summary>
+        <Table.Summary.Row className="bonus-total">
+          <Cell index={0} colSpan={3}>الإجمالي</Cell>
+          <Cell index={3} align="right">{money(total(polyLines, 'sales'))}</Cell>
+          {parts.map((part, i) => (
+            <Cell key={i} index={4 + i} align="right">
+              {money(polyLines.reduce((t, l) => t + partOf(l, part), 0))}
+            </Cell>
+          ))}
+          <Cell index={4 + n} align="right">{money(bonus)}</Cell>
+          <Cell index={5 + n} align="right">{money(paid)}</Cell>
+          <Cell index={6 + n} />
+        </Table.Summary.Row>
+        <Table.Summary.Row className="bonus-total">
+          <Cell index={0} colSpan={4 + n}>المستحق</Cell>
+          <Cell index={4 + n} colSpan={2} align="center">{money(bonus - paid)}</Cell>
+          <Cell index={6 + n} />
+        </Table.Summary.Row>
+      </Table.Summary>
+    );
+  };
+  const whiteFooter = () => {
+    const bonus = total(whiteLines, 'bonus');
+    const paid = total(whiteLines, 'paid');
+    return (
+      <Table.Summary>
+        <Table.Summary.Row className="bonus-total">
+          <Cell index={0} colSpan={2}>الإجمالي</Cell>
+          <Cell index={2} align="right">{money(total(whiteLines, 'sales'))}</Cell>
+          <Cell index={3} align="right">{money(bonus)}</Cell>
+          <Cell index={4} align="right">{money(paid)}</Cell>
+          <Cell index={5} />
+        </Table.Summary.Row>
+        <Table.Summary.Row className="bonus-total">
+          <Cell index={0} colSpan={3}>المستحق</Cell>
+          <Cell index={3} colSpan={2} align="center">{money(bonus - paid)}</Cell>
+          <Cell index={5} />
+        </Table.Summary.Row>
+      </Table.Summary>
+    );
+  };
 
   const headCell = (label: string, value: React.ReactNode) => ({ label, value });
   const strip = (cells: { label: string; value: React.ReactNode }[]) => (
@@ -458,7 +513,7 @@ export default function CustomerBonus() {
                 <Table<Row>
                   rowKey={(l) => `${l.kind}-${l.doc_id ?? l.seq}`} size="small" bordered
                   loading={detailLoading} dataSource={polyLines} columns={polyColumns}
-                  pagination={{ pageSize: 100, showSizeChanger: true, size: 'small' }}
+                  pagination={false} summary={polyFooter}
                 />
               </div>
               <div className="bonus-side bonus-white">
@@ -471,7 +526,7 @@ export default function CustomerBonus() {
                 <Table<Row>
                   rowKey={(l) => `${l.kind}-${l.doc_id ?? l.seq}`} size="small" bordered
                   loading={detailLoading} dataSource={whiteLines} columns={whiteColumns}
-                  pagination={{ pageSize: 100, showSizeChanger: true, size: 'small' }}
+                  pagination={false} summary={whiteFooter}
                 />
               </div>
             </div>
@@ -495,9 +550,12 @@ export default function CustomerBonus() {
             />
           </Form.Item>
           <Space wrap size={16} align="start">
-            <Form.Item name="poly_pct" label="نسبة البولي ٪" rules={[{ required: true, message: 'اكتب النسبة' }]}>
-              <InputNumber min={0} max={100} step={0.5} style={{ width: 140 }} />
-            </Form.Item>
+            {[0, 1, 2].map((i) => (
+              <Form.Item key={i} name={['poly_parts', i]} label={`نسبة البولي ${i + 1} ٪`}
+                rules={i === 0 ? [{ required: true, message: 'اكتب النسبة' }] : []}>
+                <InputNumber min={0} max={100} step={0.5} style={{ width: 120 }} />
+              </Form.Item>
+            ))}
             <Form.Item name="white_pct" label="نسبة الأبيض ٪" rules={[{ required: true, message: 'اكتب النسبة' }]}>
               <InputNumber min={0} max={100} step={0.5} style={{ width: 140 }} />
             </Form.Item>

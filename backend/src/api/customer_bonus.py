@@ -23,6 +23,7 @@ router = APIRouter(tags=["customer-bonus"], prefix="/customer-bonus")
 
 class PlanIn(BaseModel):
     poly_pct: Decimal
+    poly_parts: list[Decimal] | None = Field(default=None, max_length=3)
     white_pct: Decimal
     start_date: date
     opening_poly_paid: Decimal = Decimal("0")
@@ -92,6 +93,7 @@ def save_plan(
     _customer(db, current, customer_id)
     try:
         svc.save_plan(db, customer_id=customer_id, poly_pct=body.poly_pct,
+                      poly_parts=body.poly_parts,
                       white_pct=body.white_pct, start_date=body.start_date,
                       opening_poly_paid=body.opening_poly_paid,
                       opening_white_paid=body.opening_white_paid, notes=body.notes,
