@@ -130,8 +130,31 @@ def _split(db: Session, plan: dict) -> list[tuple[int, Decimal]]:
         db, links, plan["value"])]
 
 
+def _cash_account(db: Session, treasury_id: int, branch_id: int | None) -> int:
+    from src.models.treasury import Treasury
+
+    box = db.get(Treasury, treasury_id)
+    if box is None or box.account_id is None:
+        raise DiscountError("الخزينة غير موجودة.")
+    if box.branch_id is not None and branch_id is not None and box.branch_id != branch_id:
+        raise DiscountError("الخزينة ليست في فرع العميل.")
+    return box.account_id
+
+
 def _post(db: Session, doc: SettlementDiscount, plan: dict, actor_user_id: int) -> None:
     party = plan["party"]
+    if doc.treasury_id:
+        label = f"صرف بونص {doc.document_number} — {party.name}"
+        statement = doc.notes or label
+        lines = [LineInput(plan["discount"].id, Direction.debit, plan["value"],
+                           statement=statement),
+                 LineInput(_cash_account(db, doc.treasury_id, doc.branch_id), Direction.credit,
+                           plan["value"], statement=statement)]
+        entry = ledger_service.post_entry(
+            db, entry_type=ENTRY_TYPE, actor_user_id=actor_user_id, lines=lines,
+            description=label, branch_id=doc.branch_id, entry_date=doc.discount_date)
+        doc.ledger_entry_id = entry.id
+        return
     label = f"{KINDS[doc.kind]} {doc.document_number} — {party.name}"
     statement = doc.notes or label
     if doc.kind == "allowed":
@@ -170,13 +193,14 @@ def snapshot(doc: SettlementDiscount) -> dict:
             "discount_date": str(doc.discount_date), "customer_id": doc.customer_id,
             "supplier_id": doc.supplier_id, "discount_account_id": doc.discount_account_id,
             "amount": str(doc.amount), "notes": doc.notes,
-            "bonus_family": doc.bonus_family}
+            "bonus_family": doc.bonus_family, "treasury_id": doc.treasury_id}
 
 
 def create(db: Session, *, kind: str, customer_id: int | None, supplier_id: int | None,
            amount, discount_account_id: int | None, discount_date: date | None,
            external_document_number: str | None, notes: str | None,
-           actor_user_id: int, bonus_family: str | None = None) -> SettlementDiscount:
+           actor_user_id: int, bonus_family: str | None = None,
+           treasury_id: int | None = None) -> SettlementDiscount:
     plan = _prepare(db, kind=kind, customer_id=customer_id, supplier_id=supplier_id,
                     amount=amount, discount_account_id=discount_account_id,
                     family=bonus_family)
@@ -185,7 +209,8 @@ def create(db: Session, *, kind: str, customer_id: int | None, supplier_id: int 
         document_number=next_document_number(db, SettlementDiscount, PREFIX[kind]),
         kind=kind, discount_date=day, discount_account_id=plan["discount"].id,
         amount=plan["value"], actor_user_id=actor_user_id,
-        bonus_family=bonus_family if kind == "allowed" else None)
+        bonus_family=bonus_family if kind == "allowed" else None,
+        treasury_id=treasury_id if kind == "allowed" and bonus_family else None)
     _apply(doc, plan, discount_date=day, external_document_number=external_document_number,
            notes=notes)
     db.add(doc)

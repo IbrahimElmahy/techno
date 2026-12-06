@@ -19,6 +19,7 @@ import { PAGE_SIZE } from '../utils/pagination';
 import { searchFilter, searchRank } from '../utils/arabicSort';
 import { printReport } from '../print/reportSheet';
 import { REPORT_TOPICS, useLiveRefresh } from '../utils/live';
+import { TreasuryField, defaultTreasuryId, type Treasury } from '../components/VoucherFields';
 
 type Family = 'بولي' | 'أبيض';
 
@@ -83,6 +84,7 @@ export default function CustomerBonus() {
   const [planFor, setPlanFor] = useState<{ id: number; name: string } | null>(null);
   const [editingPlan, setEditingPlan] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
+  const [treasuries, setTreasuries] = useState<Treasury[]>([]);
   const [accounts, setAccounts] = useState<{ value: number; label: string }[]>([]);
   const [saving, setSaving] = useState(false);
   const [planForm] = Form.useForm();
@@ -189,6 +191,10 @@ export default function CustomerBonus() {
     payForm.resetFields();
     payForm.setFieldsValue({ family, amount: dueOf(p, family) || undefined, discount_date: dayjs() });
     loadAccounts(p.customer_id, family);
+    api.get<Treasury[]>('/api/v1/treasuries').then(({ data }) => {
+      setTreasuries(data);
+      payForm.setFieldValue('treasury_id', defaultTreasuryId(data));
+    }).catch(() => setTreasuries([]));
     setPayOpen(true);
   };
 
@@ -201,6 +207,7 @@ export default function CustomerBonus() {
         amount: v.amount,
         discount_date: (v.discount_date as Dayjs)?.format('YYYY-MM-DD'),
         discount_account_id: v.discount_account_id || null,
+        treasury_id: v.treasury_id,
         notes: v.notes || null,
       });
       message.success(`تم تسجيل ${r.data.document_number}`);
@@ -522,10 +529,13 @@ export default function CustomerBonus() {
               <DatePicker format="YYYY-MM-DD" />
             </Form.Item>
           </Space>
-          <Form.Item name="discount_account_id" label="حساب الخصم المسموح به"
+          <Form.Item name="discount_account_id" label="حساب البونص"
             rules={[{ required: true, message: 'اختر الحساب' }]}>
             <Select showSearch style={{ width: 360 }} options={accounts}
               filterOption={searchFilter} filterSort={searchRank} />
+          </Form.Item>
+          <Form.Item noStyle shouldUpdate={(a, b) => a.amount !== b.amount}>
+            {() => <TreasuryField treasuries={treasuries} amount={payForm.getFieldValue('amount')} width={360} />}
           </Form.Item>
           <Form.Item name="notes" label="البيان">
             <Input.TextArea rows={2} maxLength={500} />

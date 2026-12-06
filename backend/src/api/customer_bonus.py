@@ -36,6 +36,7 @@ class PayoutIn(BaseModel):
     amount: Decimal
     discount_date: date | None = None
     discount_account_id: int | None = None
+    treasury_id: int
     notes: str | None = Field(default=None, max_length=500)
 
 
@@ -149,7 +150,8 @@ def create_payout(
             amount=body.amount, discount_account_id=body.discount_account_id,
             discount_date=body.discount_date, external_document_number=None,
             notes=body.notes or f"صرف بونص {body.family} — {customer.name}",
-            actor_user_id=current.id, bonus_family=body.family)
+            actor_user_id=current.id, bonus_family=body.family,
+            treasury_id=body.treasury_id)
     except (discounts.DiscountError, LedgerError) as exc:
         db.rollback()
         raise _refused(exc)
