@@ -547,6 +547,15 @@ def create_sale(
         db, invoice.branch_id, invoice_date,
         [(sl.location_kind, sl.location_id,
           Decimal(str(sl.quantity)) * Decimal(str(sl.unit_cost or 0))) for sl in invoice.lines])
+    if not getattr(invoice, "is_bonus", False):
+        from src.services import customer_bonus_service
+
+        try:
+            entry_lines += customer_bonus_service.booking_lines(
+                db, customer_id=invoice.customer_id, family=invoice.family, amount=net,
+                day=invoice.invoice_date or date.today(), document=invoice.document_number)
+        except customer_bonus_service.BonusError as exc:
+            raise SalesError(str(exc)) from exc
     if entry_lines:
         entry = ledger_service.post_entry(
             db, entry_type="sale", actor_user_id=actor_user_id, lines=entry_lines,
@@ -842,6 +851,17 @@ def return_sale(
         [(rl.location_kind, rl.location_id,
           Decimal(str(rl.quantity)) * Decimal(str(rl.unit_cost or 0))) for rl in ret.lines],
         reverse=True)
+    if not getattr(inv, "is_bonus", False):
+        from src.services import customer_bonus_service
+
+        try:
+            entry_lines += customer_bonus_service.booking_lines(
+                db, customer_id=inv.customer_id,
+                family=getattr(ret, "family", None) or inv.family, amount=value,
+                day=ret.return_date, origin_day=inv.invoice_date, reverse=True,
+                document=ret.document_number)
+        except customer_bonus_service.BonusError as exc:
+            raise SalesError(str(exc)) from exc
     entry = ledger_service.post_entry(
         db, entry_type="sale_return", actor_user_id=actor_user_id, lines=entry_lines,
         rep_id=ret.rep_id, branch_id=ret.branch_id,
@@ -1062,6 +1082,14 @@ def create_standalone_return(
         [(rl.location_kind, rl.location_id,
           Decimal(str(rl.quantity)) * Decimal(str(rl.unit_cost or 0))) for rl in ret.lines],
         reverse=True)
+    from src.services import customer_bonus_service
+
+    try:
+        entry_lines += customer_bonus_service.booking_lines(
+            db, customer_id=ret.customer_id, family=getattr(ret, "family", None), amount=net,
+            day=ret.return_date, reverse=True, document=ret.document_number)
+    except customer_bonus_service.BonusError as exc:
+        raise SalesError(str(exc)) from exc
     entry = ledger_service.post_entry(
         db, entry_type="sale_return", actor_user_id=actor_user_id, lines=entry_lines,
         rep_id=ret.rep_id, branch_id=ret.branch_id,

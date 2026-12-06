@@ -147,7 +147,9 @@ def create_payout(
     try:
         doc = discounts.create(
             db, kind="allowed", customer_id=customer_id, supplier_id=None,
-            amount=body.amount, discount_account_id=body.discount_account_id,
+            amount=body.amount,
+            discount_account_id=(body.discount_account_id or svc.payout_accounts(
+                db, customer_id=customer_id, family=body.family)["default_id"]),
             discount_date=body.discount_date, external_document_number=None,
             notes=body.notes or f"صرف بونص {body.family} — {customer.name}",
             actor_user_id=current.id, bonus_family=body.family,

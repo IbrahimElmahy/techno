@@ -18,6 +18,7 @@ class CustomerBonusPlan(Base):
     poly_pct: Mapped[object] = mapped_column(Numeric(5, 2), nullable=False, default=0)
     white_pct: Mapped[object] = mapped_column(Numeric(5, 2), nullable=False, default=0)
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    booked_from: Mapped[date | None] = mapped_column(Date, nullable=True)
     opening_poly_paid: Mapped[object] = mapped_column(MONEY, nullable=False, default=0)
     opening_white_paid: Mapped[object] = mapped_column(MONEY, nullable=False, default=0)
     notes: Mapped[str | None] = mapped_column(String(500), nullable=True)

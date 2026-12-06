@@ -363,6 +363,7 @@ _ADDED_INDEXES: list[tuple[str, str, str]] = [
 _ADDED_COLUMNS: list[tuple[str, str, str]] = [
     ("settlement_discount", "bonus_family", "VARCHAR(16)"),
     ("settlement_discount", "treasury_id", "BIGINT"),
+    ("customer_bonus_plan", "booked_from", "DATE"),
     ("production_order", "paper_number", "VARCHAR(40)"),
     ("item", "purchase_discount_pct", "NUMERIC(5,2)"),
     ("payroll_line", "commission", "DECIMAL(18,2)"),

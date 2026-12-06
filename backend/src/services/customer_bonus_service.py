@@ -270,7 +270,7 @@ def save_plan(db: Session, *, customer_id: int, poly_pct, white_pct, start_date:
             raise BonusError("النسبة يجب أن تكون بين صفر و١٠٠.")
     plan = db.query(CustomerBonusPlan).filter_by(customer_id=customer_id).one_or_none()
     if plan is None:
-        plan = CustomerBonusPlan(customer_id=customer_id)
+        plan = CustomerBonusPlan(customer_id=customer_id, booked_from=date.today())
         db.add(plan)
     plan.poly_pct = Decimal(str(poly_pct))
     plan.white_pct = Decimal(str(white_pct))
@@ -298,3 +298,109 @@ def payout_accounts(db: Session, *, customer_id: int, family: str) -> dict:
         db, "allowed", branch_id, None)
     return {"accounts": [{"id": a.id, "name": a.name, "code": a.code} for a in options],
             "default_id": default.id if default is not None else None}
+
+
+BOOK_HEAD_NAME = "بونص مستحق للعملاء"
+
+
+def _book_head(db: Session, branch_id: int | None):
+    from sqlalchemy import select
+
+    from src.models.ledger import Account, AccountNature, AccountType, Direction
+    from src.services.payroll_service import _creditors_head
+
+    head = _creditors_head(db, branch_id)
+    if head is None:
+        raise BonusError("لا يوجد حساب «دائنون متنوعون» في فرع العميل.")
+    code = f"{head.code}-BON"
+    acc = db.scalar(select(Account).where(Account.code == code))
+    if acc is None:
+        acc = Account(account_type=AccountType.user_defined, normal_side=Direction.credit,
+                      code=code, name=BOOK_HEAD_NAME, nature=AccountNature.liability,
+                      is_postable=False, is_system=True, parent_id=head.id,
+                      branch_id=head.branch_id)
+        db.add(acc)
+        db.flush()
+    return acc
+
+
+def book_account(db: Session, customer: Customer, branch_id: int | None):
+    from sqlalchemy import select
+
+    from src.models.ledger import Account, AccountNature, AccountType, Direction
+
+    head = _book_head(db, branch_id)
+    code = f"{head.code}-{customer.id}"
+    acc = db.scalar(select(Account).where(Account.code == code))
+    if acc is None:
+        acc = Account(account_type=AccountType.user_defined, normal_side=Direction.credit,
+                      code=code, name=f"بونص مستحق — {customer.name}",
+                      nature=AccountNature.liability, is_postable=True, is_system=True,
+                      parent_id=head.id, branch_id=head.branch_id)
+        db.add(acc)
+        db.flush()
+    return acc
+
+
+def _plan_of(db: Session, customer_id: int | None) -> CustomerBonusPlan | None:
+    if not customer_id:
+        return None
+    return db.query(CustomerBonusPlan).filter_by(customer_id=customer_id).one_or_none()
+
+
+def booking_lines(db: Session, *, customer_id: int | None, family: str | None, amount,
+                  day: date | None, origin_day: date | None = None,
+                  reverse: bool = False, document: str | None = None) -> list:
+    from src.models.ledger import Direction
+    from src.services.ledger_service import LineInput
+
+    plan = _plan_of(db, customer_id)
+    if plan is None or not plan.active or plan.booked_from is None or family not in FAMILIES:
+        return []
+    start = max(plan.start_date, plan.booked_from)
+    if (origin_day or day) is None or (origin_day or day) < start:
+        return []
+    value = _bonus(to_money(amount or 0), _pct(plan, family))
+    if value <= ZERO:
+        return []
+    customer = db.get(Customer, customer_id)
+    options = payout_accounts(db, customer_id=customer_id, family=family)
+    if not options.get("default_id"):
+        raise BonusError("لا يوجد حساب بونص لهذا الخط في فرع العميل.")
+    _, _, branch_id = discounts.party_branch(db, "allowed", customer_id, None, family)
+    owed = book_account(db, customer, branch_id)
+    label = f"بونص {family} {document or ''}".strip()
+    expense_side, owed_side = ((Direction.credit, Direction.debit) if reverse
+                               else (Direction.debit, Direction.credit))
+    return [LineInput(options["default_id"], expense_side, value, statement=label),
+            LineInput(owed.id, owed_side, value, statement=label)]
+
+
+def payout_lines(db: Session, *, customer_id: int, family: str, amount, day: date | None,
+                 expense_id: int, branch_id: int | None, exclude_doc_id: int | None,
+                 statement: str) -> list:
+    from sqlalchemy import case, func, select
+
+    from src.models.ledger import Direction, LedgerLine
+    from src.services.ledger_service import LineInput
+
+    value = to_money(amount or 0)
+    plan = _plan_of(db, customer_id)
+    if plan is None or plan.booked_from is None or day is None:
+        return [LineInput(expense_id, Direction.debit, value, statement=statement)]
+    due = ZERO
+    for ln in _lines(db, plan):
+        if ln["kind"] == "payout" and ln["doc_id"] == exclude_doc_id:
+            continue
+        due += Decimal(ln["bonus"]) - Decimal(ln["paid"])
+    owed = book_account(db, db.get(Customer, customer_id), branch_id)
+    held = to_money(db.scalar(select(func.coalesce(func.sum(case(
+        (LedgerLine.direction == Direction.credit, LedgerLine.amount),
+        else_=-LedgerLine.amount)), 0)).where(LedgerLine.account_id == owed.id)) or 0)
+    expense = min(value, max(ZERO, to_money(due - held)))
+    lines = []
+    if expense > ZERO:
+        lines.append(LineInput(expense_id, Direction.debit, expense, statement=statement))
+    if value - expense > ZERO:
+        lines.append(LineInput(owed.id, Direction.debit, value - expense, statement=statement))
+    return lines

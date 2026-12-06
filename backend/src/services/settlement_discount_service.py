@@ -146,10 +146,14 @@ def _post(db: Session, doc: SettlementDiscount, plan: dict, actor_user_id: int) 
     if doc.treasury_id:
         label = f"صرف بونص {doc.document_number} — {party.name}"
         statement = doc.notes or label
-        lines = [LineInput(plan["discount"].id, Direction.debit, plan["value"],
-                           statement=statement),
-                 LineInput(_cash_account(db, doc.treasury_id, doc.branch_id), Direction.credit,
-                           plan["value"], statement=statement)]
+        from src.services import customer_bonus_service
+
+        lines = customer_bonus_service.payout_lines(
+            db, customer_id=doc.customer_id, family=doc.bonus_family, amount=plan["value"],
+            day=doc.discount_date, expense_id=plan["discount"].id, branch_id=doc.branch_id,
+            exclude_doc_id=doc.id, statement=statement)
+        lines.append(LineInput(_cash_account(db, doc.treasury_id, doc.branch_id),
+                               Direction.credit, plan["value"], statement=statement))
         entry = ledger_service.post_entry(
             db, entry_type=ENTRY_TYPE, actor_user_id=actor_user_id, lines=lines,
             description=label, branch_id=doc.branch_id, entry_date=doc.discount_date)
