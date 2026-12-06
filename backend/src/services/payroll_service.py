@@ -67,10 +67,14 @@ def accounts(db: Session) -> dict:
     return {key: _account(db, *spec) for key, spec in _ACCOUNTS.items()}
 
 
-WAGES_NAME = "أجور مستحقة"
 INSURANCE_NAME = "تأمينات اجتماعية مستحقة"
 EMPLOYER_INSURANCE_NAME = "حصة الشركة في التأمينات الاجتماعية"
 CREDITORS_NAME = "دائنون متنوعون"
+DEPARTMENT_ACCOUNT = {
+    1: {None: "A5S-917"},
+    2: {"الادارة": "AL-A5S-1000", "خدمه العملاء": "AL-A5S-1001", None: "AL-A5S-111"},
+    3: {"الإنتاج": "FC-A5S-140", "الجودة": "FC-A5S-140", None: "FC-A5S-112"},
+}
 
 
 def _branch_account(db: Session, head, suffix: str, name: str, nature: AccountNature,
@@ -101,77 +105,6 @@ def _creditors_head(db: Session, branch_id: int | None):
         Account.is_postable.is_(False)).order_by(Account.id))
 
 
-def _wages_head(db: Session, branch_id: int | None):
-    head = _creditors_head(db, branch_id)
-    if head is None:
-        return None
-    return _branch_account(db, head, "01", WAGES_NAME, AccountNature.liability, Direction.credit)
-
-
-def wages_payable(db: Session, branch_id: int | None):
-    return _wages_head(db, branch_id) or accounts(db)["salaries_payable"]
-
-
-def _next_child_code(db: Session, head) -> str:
-    from src.models.ledger import Account
-
-    prefix = f"{head.code}-"
-    used = {c[len(prefix):] for c in db.scalars(select(Account.code).where(
-        Account.parent_id == head.id)) if c and c.startswith(prefix)}
-    n = max((int(x) for x in used if x.isdigit()), default=0) + 1
-    while db.scalar(select(Account.id).where(Account.code == f"{prefix}{n:02d}")) is not None:
-        n += 1
-    return f"{prefix}{n:02d}"
-
-
-def wages_payable_for(db: Session, salary_account_id: int | None, branch_id: int | None = None):
-    from src.models.ledger import Account, AccountType, LedgerLine
-
-    salary = db.get(Account, salary_account_id) if salary_account_id else None
-    head = _wages_head(db, salary.branch_id if salary is not None and salary.branch_id
-                       else branch_id)
-    if head is None or salary is None:
-        return accounts(db)["salaries_payable"]
-    child = db.scalar(select(Account).where(
-        Account.parent_id == head.id, Account.salary_account_id == salary.id
-    ).order_by(Account.id))
-    if child is not None:
-        return child
-    if head.is_postable and db.scalar(
-            select(LedgerLine.id).where(LedgerLine.account_id == head.id).limit(1)) is None:
-        head.is_postable = False
-    child = Account(
-        account_type=AccountType.user_defined, normal_side=Direction.credit,
-        code=_next_child_code(db, head), name=f"{WAGES_NAME} {salary.name or ''}".strip(),
-        nature=AccountNature.liability, is_postable=True, is_system=True, parent_id=head.id,
-        branch_id=head.branch_id, salary_account_id=salary.id,
-    )
-    db.add(child)
-    db.flush()
-    return child
-
-
-def net_by_salary_account(db: Session, lines, branch_id: int | None) -> dict[int, Decimal]:
-    out: dict[int, Decimal] = {}
-    for x in lines:
-        key = salary_account_id(db, db.get(Employee, x.employee_id), branch_id)
-        out[key] = to_money(out.get(key, ZERO) + Decimal(str(x.net or 0)))
-    return out
-
-
-def wages_lines(db: Session, parts: dict[int, Decimal], branch_id: int | None,
-                side: Direction, statement: str) -> list[LineInput]:
-    other = Direction.debit if side == Direction.credit else Direction.credit
-    out = []
-    for account_id, amount in parts.items():
-        amount = to_money(amount)
-        if amount:
-            out.append(LineInput(wages_payable_for(db, account_id, branch_id).id,
-                                 side if amount > 0 else other, abs(amount),
-                                 statement=statement))
-    return out
-
-
 def insurance_payable(db: Session, branch_id: int | None):
     head = _creditors_head(db, branch_id)
     if head is None:
@@ -193,21 +126,101 @@ def employer_insurance(db: Session, branch_id: int | None):
                            Direction.debit)
 
 
-def salary_account_id(db: Session, employee: Employee | None, branch_id: int | None) -> int:
+def salary_account_id(db: Session, employee: Employee | None,
+                      branch_id: int | None) -> int | None:
+    from src.models.hr_org import Department
     from src.models.ledger import Account
 
     if employee is not None and employee.salary_account_id:
         return employee.salary_account_id
-    found = db.scalar(select(Account.id).where(
+    branch = employee.branch_id if employee is not None and employee.branch_id else branch_id
+    rule = DEPARTMENT_ACCOUNT.get(branch)
+    if rule:
+        dept = db.get(Department, employee.department_id) \
+            if employee is not None and employee.department_id else None
+        code = rule.get(dept.name if dept else None, rule[None])
+        found = db.scalar(select(Account.id).where(
+            Account.code == code, Account.is_postable.is_(True), Account.active.is_(True)))
+        if found:
+            return found
+    return db.scalar(select(Account.id).where(
         Account.is_salary.is_(True), Account.is_postable.is_(True), Account.active.is_(True),
-        Account.branch_id == branch_id).order_by(Account.id)) if branch_id else None
-    return found or accounts(db)["salary_expense"].id
+        Account.branch_id == branch).order_by(Account.id)) if branch else None
 
 
-def expense_side(db: Session, account) -> int:
-    if account is None or not getattr(account, "is_salary", False):
-        return account.id
-    return wages_payable_for(db, account.id, account.branch_id).id
+def _salary_account_of(db: Session, employee: Employee | None, branch_id: int | None) -> int:
+    found = salary_account_id(db, employee, branch_id)
+    if found is None:
+        name = employee.name if employee is not None else ""
+        raise PayrollError(f"لا يوجد حساب مرتب للموظف «{name}» — حدده من كارت المرتب.")
+    return found
+
+
+def payment_lines(db: Session, run: PayrollRun, lines, cash_account_id: int,
+                  label: str) -> list[LineInput]:
+    from src.models.hr_advance import EmployeeAdvanceInstalment
+
+    acc = accounts(db)
+    out: list[LineInput] = []
+
+    def total(field: str) -> Decimal:
+        return to_money(sum((Decimal(str(getattr(x, field) or 0)) for x in lines), ZERO))
+
+    by_salary: dict[tuple[int, int | None], Decimal] = {}
+    for line in lines:
+        earned = to_money(Decimal(str(line.gross or 0)))
+        if earned:
+            key = (_salary_account_of(db, db.get(Employee, line.employee_id), run.branch_id),
+                   line.cost_center_id)
+            by_salary[key] = to_money(by_salary.get(key, ZERO) + earned)
+    for (account_id, centre), amount in by_salary.items():
+        out.append(LineInput(account_id, Direction.debit, amount, statement=label,
+                             cost_center_id=centre))
+
+    employer = total("insurance_employer")
+    employee_ins = total("insurance_employee")
+    advances = total("advance_deduction")
+    penalties = total("penalty_amount")
+    net = total("net")
+
+    if employer:
+        out.append(LineInput(employer_insurance(db, run.branch_id).id, Direction.debit,
+                             employer, statement="حصة الشركة في التأمينات"))
+    if net:
+        out.append(LineInput(cash_account_id, Direction.credit, net, statement=label))
+    if employee_ins + employer:
+        out.append(LineInput(insurance_payable(db, run.branch_id).id, Direction.credit,
+                             to_money(employee_ins + employer), statement="تأمينات مستحقة"))
+    if penalties:
+        out.append(LineInput(acc["penalties_fund"].id, Direction.credit, penalties,
+                             statement="حصيلة الجزاءات"))
+    if advances:
+        by_account: dict[int, Decimal] = {}
+        for part in db.scalars(select(EmployeeAdvanceInstalment).where(
+                EmployeeAdvanceInstalment.payroll_line_id.in_([x.id for x in lines]))).all():
+            acc_id = advance_service.debit_account_of(db, db.get(EmployeeAdvance, part.advance_id))
+            by_account[acc_id] = to_money(by_account.get(acc_id, ZERO)
+                                          + Decimal(str(part.amount)))
+        gap = to_money(advances - sum(by_account.values(), ZERO))
+        if gap:
+            fallback = advance_service.advances_account_id(db)
+            by_account[fallback] = to_money(by_account.get(fallback, ZERO) + gap)
+        for acc_id, amount in by_account.items():
+            if amount:
+                out.append(LineInput(acc_id, Direction.credit, amount, statement="أقساط سلف"))
+    dues_by_account: dict[int, Decimal] = {}
+    for x in lines:
+        amount = to_money(Decimal(str(x.dues_deduction or 0)))
+        if amount:
+            emp = db.get(Employee, x.employee_id)
+            if emp is None or emp.receivable_account_id is None:
+                raise PayrollError("موظف عليه خصم من المستحقات وليس له حساب ذمة.")
+            dues_by_account[emp.receivable_account_id] = to_money(
+                dues_by_account.get(emp.receivable_account_id, ZERO) + amount)
+    for account_id, amount in dues_by_account.items():
+        out.append(LineInput(account_id, Direction.credit, amount,
+                             statement="خصم من مستحقات الموظف"))
+    return out
 
 
 def _period_end(year: int, month: int) -> date:
@@ -237,80 +250,15 @@ def post_run(db: Session, *, run_id: int, actor_user_id: int) -> dict:
     if not lines:
         raise PayrollError("لا توجد سطور في المسير — أجرِ الحساب أولاً.")
 
-    acc = accounts(db)
-    period_end = _period_end(run.year, run.month)
-    entry_lines: list[LineInput] = []
-
-    by_centre: dict[tuple[int, int | None], Decimal] = {}
     for line in lines:
-        earned = to_money(Decimal(str(line.gross)))
-        if earned:
-            key = (salary_account_id(db, db.get(Employee, line.employee_id), run.branch_id),
-                   line.cost_center_id)
-            by_centre[key] = to_money(by_centre.get(key, ZERO) + earned)
-    for (account_id, centre), amount in by_centre.items():
-        entry_lines.append(LineInput(
-            account_id, Direction.debit, amount,
-            statement=f"مرتبات {run.year}-{run.month:02d}", cost_center_id=centre))
-
-    def total(field: str) -> Decimal:
-        return to_money(sum((Decimal(str(getattr(x, field))) for x in lines), ZERO))
-
-    employer = total("insurance_employer")
-    employee_ins = total("insurance_employee")
-    advances = total("advance_deduction")
-    penalties = total("penalty_amount")
-    net = total("net")
-
-    if employer:
-        entry_lines.append(LineInput(employer_insurance(db, run.branch_id).id, Direction.debit,
-                                     employer,
-                                     statement="حصة الشركة في التأمينات"))
-    if net:
-        entry_lines.extend(wages_lines(db, net_by_salary_account(db, lines, run.branch_id),
-                                       run.branch_id, Direction.credit, "صافي المرتبات"))
-    if employee_ins + employer:
-        entry_lines.append(LineInput(insurance_payable(db, run.branch_id).id, Direction.credit,
-                                     to_money(employee_ins + employer),
-                                     statement="تأمينات مستحقة"))
-    if penalties:
-        entry_lines.append(LineInput(acc["penalties_fund"].id, Direction.credit, penalties,
-                                     statement="حصيلة الجزاءات"))
-    if advances:
-        by_account: dict[int, Decimal] = {}
-        for x in lines:
-            for part in advance_service.due_in(db, employee_id=x.employee_id,
-                                               year=run.year, month=run.month):
-                acc_id = advance_service.debit_account_of(db, db.get(EmployeeAdvance, part.advance_id))
-                by_account[acc_id] = to_money(by_account.get(acc_id, ZERO)
-                                              + Decimal(str(part.amount)))
-        gap = to_money(advances - sum(by_account.values(), ZERO))
-        if gap:
-            fallback = advance_service.advances_account_id(db)
-            by_account[fallback] = to_money(by_account.get(fallback, ZERO) + gap)
-        for acc_id, amount in by_account.items():
-            if amount:
-                entry_lines.append(LineInput(acc_id, Direction.credit, amount,
-                                             statement="أقساط سلف"))
-    dues_by_account: dict[int, Decimal] = {}
-    for x in lines:
-        amount = to_money(Decimal(str(x.dues_deduction or 0)))
-        if amount:
-            emp = db.get(Employee, x.employee_id)
-            if emp is None or emp.receivable_account_id is None:
-                raise PayrollError("موظف عليه خصم من المستحقات وليس له حساب ذمة.")
-            dues_by_account[emp.receivable_account_id] = to_money(
-                dues_by_account.get(emp.receivable_account_id, ZERO) + amount)
-    for account_id, amount in dues_by_account.items():
-        entry_lines.append(LineInput(account_id, Direction.credit, amount,
-                                     statement="خصم من مستحقات الموظف"))
-
-    entry = ledger_service.post_entry(
-        db, entry_type="payroll_accrual", actor_user_id=actor_user_id,
-        entry_date=period_end, branch_id=run.branch_id,
-        description=f"مرتبات {run.year}-{run.month:02d}", lines=entry_lines,
-    )
-    run.accrual_entry_id = entry.id
+        emp = db.get(Employee, line.employee_id)
+        if to_money(Decimal(str(line.gross or 0))):
+            _salary_account_of(db, emp, run.branch_id)
+        if to_money(Decimal(str(line.dues_deduction or 0))) and (
+                emp is None or emp.receivable_account_id is None):
+            raise PayrollError("موظف عليه خصم من المستحقات وليس له حساب ذمة.")
+    net = to_money(sum((Decimal(str(x.net)) for x in lines), ZERO))
+    run.accrual_entry_id = None
     run.status = PayrollRunStatus.posted
     run.posted_at = datetime.now()
     run.posted_by_user_id = actor_user_id
@@ -323,10 +271,10 @@ def post_run(db: Session, *, run_id: int, actor_user_id: int) -> dict:
         db, action="payroll.post", actor_user_id=actor_user_id,
         entity_type="payroll_run", entity_id=run.id,
         after={"period": f"{run.year}-{run.month:02d}", "employees": len(lines),
-               "net": str(net), "ledger_entry_id": entry.id},
+               "net": str(net)},
     )
     return {"skipped": False, "run_id": run.id, "employees": len(lines),
-            "total": str(net), "ledger_entry_id": entry.id}
+            "total": str(net), "ledger_entry_id": None}
 
 
 def _consume(db: Session, run: PayrollRun, lines) -> None:
@@ -375,8 +323,9 @@ def reverse_run(db: Session, *, run_id: int, actor_user_id: int) -> dict:
         raise PayrollError(f"يوجد {paid} مرتب مصروف من هذا المسير — اعكس الصرف أولاً.")
 
     reversal = ledger_service.reverse_entry(
-        db, original_id=run.accrual_entry_id, actor_user_id=actor_user_id)
-    run.reversal_entry_id = reversal.id
+        db, original_id=run.accrual_entry_id, actor_user_id=actor_user_id) \
+        if run.accrual_entry_id else None
+    run.reversal_entry_id = reversal.id if reversal is not None else None
     run.status = PayrollRunStatus.reversed
 
     for line in db.scalars(select(PayrollLine).where(PayrollLine.run_id == run.id)).all():
@@ -389,9 +338,9 @@ def reverse_run(db: Session, *, run_id: int, actor_user_id: int) -> dict:
     audit_service.record(
         db, action="payroll.reverse", actor_user_id=actor_user_id,
         entity_type="payroll_run", entity_id=run.id,
-        after={"period": f"{run.year}-{run.month:02d}", "reversal_entry_id": reversal.id},
+        after={"period": f"{run.year}-{run.month:02d}", "reversal_entry_id": run.reversal_entry_id},
     )
-    return {"run_id": run.id, "reversal_entry_id": reversal.id}
+    return {"run_id": run.id, "reversal_entry_id": run.reversal_entry_id}
 
 
 def _release(db: Session, line_id: int) -> None:
@@ -435,16 +384,11 @@ def pay_run(
         raise PayrollError("لا يوجد صافٍ مستحق للصرف.")
 
     cash_account_id, _ = _cash_side(db, treasury_id, run.branch_id)
+    label = f"صرف مرتبات {run.year}-{run.month:02d}"
     entry = ledger_service.post_entry(
         db, entry_type="payroll_payment", actor_user_id=actor_user_id,
-        entry_date=pay_date or date.today(), branch_id=run.branch_id,
-        description=f"صرف مرتبات {run.year}-{run.month:02d}",
-        lines=[
-            *wages_lines(db, net_by_salary_account(db, lines, run.branch_id), run.branch_id,
-                         Direction.debit, f"صرف مرتبات {run.year}-{run.month:02d}"),
-            LineInput(cash_account_id, Direction.credit, total,
-                      statement=f"صرف مرتبات {run.year}-{run.month:02d}"),
-        ],
+        entry_date=pay_date or date.today(), branch_id=run.branch_id, description=label,
+        lines=payment_lines(db, run, lines, cash_account_id, label),
     )
     for line in lines:
         line.paid = True

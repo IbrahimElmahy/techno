@@ -52,7 +52,6 @@ from src.services import (
     payroll_service,
 )
 from src.services import payroll_setup_service as setup
-from src.services.ledger_service import LineInput
 
 STATUS_LABELS = {
     PayrollRunStatus.draft: "مسودة",
@@ -442,7 +441,8 @@ def card(db: Session, employee: Employee) -> dict:
 
     salary_accounts = db.scalars(select(Account).where(
         Account.is_salary.is_(True), Account.is_postable.is_(True), Account.active.is_(True),
-        Account.branch_id == employee.branch_id).order_by(Account.code)).all()         if employee.branch_id else []
+        Account.branch_id == employee.branch_id).order_by(Account.code)).all() \
+        if employee.branch_id else []
     return {
         "employee": {"id": employee.id, "code": employee.code, "name": employee.name,
                      "branch_id": employee.branch_id, "linked_user": employee.user_id is not None},
@@ -1077,13 +1077,14 @@ def pay(db: Session, *, run_id: int, actor_user_id: int, treasury_id: int | None
     if len(lines) == 1:
         emp = db.get(Employee, lines[0].employee_id)
         label = f"{label} — {emp.name if emp else ''}"
+    try:
+        entry_lines = payroll_service.payment_lines(db, run, lines, cash_account_id, label)
+    except payroll_service.PayrollError as exc:
+        raise SalaryError(str(exc)) from exc
     entry = ledger_service.post_entry(
         db, entry_type="payroll_payment", actor_user_id=actor_user_id,
         entry_date=pay_date or date.today(), branch_id=run.branch_id, description=label,
-        lines=[*payroll_service.wages_lines(
-                   db, payroll_service.net_by_salary_account(db, lines, run.branch_id),
-                   run.branch_id, Direction.debit, label),
-               LineInput(cash_account_id, Direction.credit, total, statement=label)],
+        lines=entry_lines,
     )
     for line in lines:
         line.paid = True

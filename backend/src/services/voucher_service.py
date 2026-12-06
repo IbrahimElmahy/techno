@@ -492,11 +492,9 @@ def create_expense(
     cash_account_id, safe_id = _cash_side(
         db, actor_role=actor_role, actor_user_id=actor_user_id, treasury_id=treasury_id)
     _assert_cash_available(db, cash_account_id, value)
-    from src.services.payroll_service import expense_side
-
     voucher = _create(
         db, kind=VoucherKind.expense, amount=value, cash_account_id=cash_account_id,
-        party_account_id=account.id, debit_account_id=expense_side(db, account),
+        party_account_id=account.id, debit_account_id=account.id,
         credit_account_id=cash_account_id, actor_user_id=actor_user_id,
         voucher_date=voucher_date, description=description, reference=reference,
         payment_method=payment_method, entry_type="expense",
@@ -558,7 +556,6 @@ def refund_expense(
     if db.scalar(select(Voucher.id).where(Voucher.reverses_id == voucher_id)) is not None:
         raise VoucherError("السند معكوس بالفعل.")
     from src.services.financial_reports_service import effective_nature
-    from src.services.payroll_service import expense_side
 
     account = db.get(Account, original.party_account_id)
     if account is None or effective_nature(account) != AccountNature.expense:
@@ -579,7 +576,7 @@ def refund_expense(
     if original.ledger_entry_id:
         line = db.scalar(select(LedgerLine).where(
             LedgerLine.entry_id == original.ledger_entry_id,
-            LedgerLine.account_id == expense_side(db, account)))
+            LedgerLine.account_id == original.party_account_id))
         if line is not None:
             distribution = {
                 int(r.cost_center_id): to_money(r.percent)
@@ -589,7 +586,7 @@ def refund_expense(
     v = _create(
         db, kind=VoucherKind.expense, amount=value, cash_account_id=cash_account_id,
         party_account_id=original.party_account_id, debit_account_id=cash_account_id,
-        credit_account_id=expense_side(db, account), actor_user_id=actor_user_id,
+        credit_account_id=original.party_account_id, actor_user_id=actor_user_id,
         voucher_date=when,
         description=description or f"استرداد من {original.document_number}",
         reference=reference, payment_method=original.payment_method,
