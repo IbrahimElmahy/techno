@@ -553,7 +553,8 @@ def create_sale(
         try:
             entry_lines += customer_bonus_service.booking_lines(
                 db, customer_id=invoice.customer_id, family=invoice.family, amount=net,
-                day=invoice.invoice_date or date.today(), document=invoice.document_number)
+                day=invoice.invoice_date or date.today(), document=invoice.document_number,
+                lines=[(sl.item_id, sl.line_total) for sl in invoice.lines])
         except customer_bonus_service.BonusError as exc:
             raise SalesError(str(exc)) from exc
     if entry_lines:
@@ -859,7 +860,8 @@ def return_sale(
                 db, customer_id=inv.customer_id,
                 family=getattr(ret, "family", None) or inv.family, amount=value,
                 day=ret.return_date, origin_day=inv.invoice_date, reverse=True,
-                document=ret.document_number)
+                document=ret.document_number,
+                lines=[(rl.item_id, rl.line_total) for rl in ret.lines])
         except customer_bonus_service.BonusError as exc:
             raise SalesError(str(exc)) from exc
     entry = ledger_service.post_entry(
@@ -1087,7 +1089,8 @@ def create_standalone_return(
     try:
         entry_lines += customer_bonus_service.booking_lines(
             db, customer_id=ret.customer_id, family=getattr(ret, "family", None), amount=net,
-            day=ret.return_date, reverse=True, document=ret.document_number)
+            day=ret.return_date, reverse=True, document=ret.document_number,
+            lines=[(rl.item_id, rl.line_total) for rl in ret.lines])
     except customer_bonus_service.BonusError as exc:
         raise SalesError(str(exc)) from exc
     entry = ledger_service.post_entry(

@@ -21,6 +21,19 @@ ZERO = Decimal("0.00")
 _DAY_SI = "coalesce(si.invoice_date, cast(si.created_at as date))"
 _DAY_SR = "coalesce(sr.return_date, cast(sr.created_at as date))"
 _FAM_SR = "coalesce(sr.family, si.family)"
+WHITE_BONUS_CATEGORIES = ("تكنو وايت 110", "تكنو وايت 114", "تكنو جوان")
+_WCATS = "(" + ", ".join(f"'{c}'" for c in WHITE_BONUS_CATEGORIES) + ")"
+
+
+def _base(table: str, key: str, alias: str, amount: str, family: str) -> str:
+    share = (f"coalesce((select sum(case when i.category in {_WCATS} then l.line_total else 0 end)"
+             f" / nullif(sum(l.line_total), 0) from {table} l join item i on i.id = l.item_id"
+             f" where l.{key} = {alias}.id), 1)")
+    return f"(case when {family} = :white then {amount} * {share} else {amount} end)"
+
+
+_NET_SI = _base("sales_invoice_line", "invoice_id", "si", "si.net", "si.family")
+_NET_SR = _base("sales_return_line", "return_id", "sr", "sr.value", _FAM_SR)
 
 
 class BonusError(Exception):
@@ -53,7 +66,7 @@ def _sums(db: Session, ids: list[int] | None) -> dict[tuple[int, str], dict[str,
         slot[key] += to_money(val or 0)
 
     sales = _bind(f"""
-        select p.customer_id, si.family, sum(si.net)
+        select p.customer_id, si.family, sum({_NET_SI})
         from customer_bonus_plan p
         join sales_invoice si on si.customer_id = p.customer_id
         where si.family in (:poly, :white) and coalesce(si.is_bonus, false) = false
@@ -63,7 +76,7 @@ def _sums(db: Session, ids: list[int] | None) -> dict[tuple[int, str], dict[str,
         add(cid, fam, "sales", amt)
 
     returns = _bind(f"""
-        select p.customer_id, {_FAM_SR}, sum(sr.value)
+        select p.customer_id, {_FAM_SR}, sum({_NET_SR})
         from sales_return sr
         left join sales_invoice si on si.id = sr.sales_invoice_id
         join customer_bonus_plan p on p.customer_id = coalesce(sr.customer_id, si.customer_id)
@@ -123,7 +136,8 @@ def _unsplit(db: Session, ids: list[int] | None) -> list[tuple]:
             fam = _LINE_FAMILY.get(item_points.family_of(category))
             if fam:
                 d["all"] += amount
-                d["fam"][fam] = d["fam"].get(fam, ZERO) + amount
+                if fam != WHITE or category in WHITE_BONUS_CATEGORIES:
+                    d["fam"][fam] = d["fam"].get(fam, ZERO) + amount
         for doc_id, d in docs.items():
             for fam, amount in d["fam"].items():
                 share = to_money(amount * d["net"] / d["all"]) if d["all"] else ZERO
@@ -211,7 +225,7 @@ def _lines(db: Session, plan: CustomerBonusPlan) -> list[dict]:
                         "number": None, "family": fam, "sales": "0.00", "bonus": "0.00",
                         "paid": str(opening), "notes": f"مدفوع سابق {label}"})
     for doc_id, number, day, fam, amt in db.execute(text(f"""
-            select si.id, si.document_number, {_DAY_SI}, si.family, si.net
+            select si.id, si.document_number, {_DAY_SI}, si.family, {_NET_SI}
             from sales_invoice si
             where si.customer_id = :cid and si.family in (:poly, :white)
               and coalesce(si.is_bonus, false) = false and {_DAY_SI} >= :start"""), params):
@@ -220,7 +234,7 @@ def _lines(db: Session, plan: CustomerBonusPlan) -> list[dict]:
                     "family": fam, "sales": str(amount),
                     "bonus": str(_bonus(amount, _pct(plan, fam))), "paid": "0.00", "notes": None})
     for doc_id, number, day, fam, amt in db.execute(text(f"""
-            select sr.id, sr.document_number, {_DAY_SR}, {_FAM_SR}, sr.value
+            select sr.id, sr.document_number, {_DAY_SR}, {_FAM_SR}, {_NET_SR}
             from sales_return sr left join sales_invoice si on si.id = sr.sales_invoice_id
             where coalesce(sr.customer_id, si.customer_id) = :cid and sr.reversed_at is null
               and {_FAM_SR} in (:poly, :white) and {_DAY_SR} >= :start"""), params):
@@ -356,7 +370,8 @@ def _plan_of(db: Session, customer_id: int | None) -> CustomerBonusPlan | None:
 
 def booking_lines(db: Session, *, customer_id: int | None, family: str | None, amount,
                   day: date | None, origin_day: date | None = None,
-                  reverse: bool = False, document: str | None = None) -> list:
+                  reverse: bool = False, document: str | None = None,
+                  lines: list | None = None) -> list:
     from src.models.ledger import Direction
     from src.services.ledger_service import LineInput
 
@@ -366,7 +381,17 @@ def booking_lines(db: Session, *, customer_id: int | None, family: str | None, a
     start = max(plan.start_date, plan.booked_from)
     if (origin_day or day) is None or (origin_day or day) < start:
         return []
-    value = _bonus(to_money(amount or 0), _pct(plan, family))
+    base = to_money(amount or 0)
+    if family == WHITE and lines:
+        from src.models.catalog import Item
+
+        total = sum((to_money(t or 0) for _, t in lines), ZERO)
+        cats = {i.id: i.category for i in db.query(Item).filter(
+            Item.id.in_({item_id for item_id, _ in lines})).all()}
+        eligible = sum((to_money(t or 0) for item_id, t in lines
+                        if cats.get(item_id) in WHITE_BONUS_CATEGORIES), ZERO)
+        base = to_money(base * eligible / total) if total else base
+    value = _bonus(base, _pct(plan, family))
     if value <= ZERO:
         return []
     customer = db.get(Customer, customer_id)
