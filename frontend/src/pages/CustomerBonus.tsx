@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Button, DatePicker, Descriptions, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Select, Space,
+  Button, DatePicker, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Select, Space,
   Switch, Table, Tag, message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -27,6 +27,8 @@ interface Plan {
   customer_id: number;
   customer_code: string;
   customer_name: string;
+  phone: string | null;
+  address: string | null;
   rep_name: string | null;
   start_date: string;
   active: boolean;
@@ -244,53 +246,41 @@ export default function CustomerBonus() {
       : money(v)),
   });
 
+  const totalCol = (label: string, key: keyof Plan, strong = false) => ({
+    title: <b>{money(sumOf(filtered, key))}</b>, align: 'right' as const,
+    children: [moneyCol(label, key, strong)],
+  });
+
   const columns: ColumnsType<Plan> = [
     {
-      title: 'العميل', dataIndex: 'customer_name', width: 220,
-      render: (v: string, r) => (<>{v}{!r.active && <Tag style={{ marginInlineStart: 6 }}>موقوف</Tag>}</>),
-    },
-    { title: 'المندوب', dataIndex: 'rep_name', width: 140 },
-    { title: 'من تاريخ', dataIndex: 'start_date', width: 105 },
-    {
-      title: 'البولي',
+      title: <b>الإجماليات ({filtered.length})</b>,
       children: [
-        { title: 'النسبة', dataIndex: 'poly_pct', width: 75, render: pct },
-        moneyCol('المسحوبات', 'poly_sales'),
-        moneyCol('البونص', 'poly_bonus'),
-        moneyCol('المدفوع', 'poly_paid'),
-        moneyCol('المستحق', 'poly_due', true),
+        { title: 'الكود', dataIndex: 'customer_code', width: 110 },
+        {
+          title: 'اسم العميل', dataIndex: 'customer_name', width: 220,
+          render: (v: string, r: Plan) => (<>{v}{!r.active && <Tag style={{ marginInlineStart: 6 }}>موقوف</Tag>}</>),
+        },
       ],
     },
-    {
-      title: 'الأبيض',
-      children: [
-        { title: 'النسبة', dataIndex: 'white_pct', width: 75, render: pct },
-        moneyCol('المسحوبات', 'white_sales'),
-        moneyCol('البونص', 'white_bonus'),
-        moneyCol('المدفوع', 'white_paid'),
-        moneyCol('المستحق', 'white_due', true),
-      ],
-    },
-    moneyCol('إجمالي المسحوبات', 'total_sales'),
-    moneyCol('إجمالي المستحق', 'total_due', true),
+    totalCol('مسحوبات البولي', 'poly_sales'),
+    totalCol('إجمالي البونص', 'poly_bonus'),
+    totalCol('بونص مدفوع', 'poly_paid'),
+    totalCol('بونص البولي', 'poly_due', true),
+    totalCol('بونص الأبيض', 'white_due', true),
+    totalCol('مسحوبات الأبيض', 'white_sales'),
+    totalCol('إجمالي المسحوبات', 'total_sales'),
   ];
 
   const excelColumns = [
-    { title: 'العميل', dataIndex: 'customer_name' },
-    { title: 'المندوب', dataIndex: 'rep_name' },
-    { title: 'من تاريخ', dataIndex: 'start_date' },
-    { title: 'نسبة البولي', dataIndex: 'poly_pct', render: (v: string) => num(v) },
+    { title: 'الكود', dataIndex: 'customer_code' },
+    { title: 'اسم العميل', dataIndex: 'customer_name' },
     { title: 'مسحوبات البولي', dataIndex: 'poly_sales', render: (v: string) => num(v) },
-    { title: 'بونص البولي', dataIndex: 'poly_bonus', render: (v: string) => num(v) },
-    { title: 'مدفوع البولي', dataIndex: 'poly_paid', render: (v: string) => num(v) },
-    { title: 'مستحق البولي', dataIndex: 'poly_due', render: (v: string) => num(v) },
-    { title: 'نسبة الأبيض', dataIndex: 'white_pct', render: (v: string) => num(v) },
+    { title: 'إجمالي البونص', dataIndex: 'poly_bonus', render: (v: string) => num(v) },
+    { title: 'بونص مدفوع', dataIndex: 'poly_paid', render: (v: string) => num(v) },
+    { title: 'بونص البولي', dataIndex: 'poly_due', render: (v: string) => num(v) },
+    { title: 'بونص الأبيض', dataIndex: 'white_due', render: (v: string) => num(v) },
     { title: 'مسحوبات الأبيض', dataIndex: 'white_sales', render: (v: string) => num(v) },
-    { title: 'بونص الأبيض', dataIndex: 'white_bonus', render: (v: string) => num(v) },
-    { title: 'مدفوع الأبيض', dataIndex: 'white_paid', render: (v: string) => num(v) },
-    { title: 'مستحق الأبيض', dataIndex: 'white_due', render: (v: string) => num(v) },
     { title: 'إجمالي المسحوبات', dataIndex: 'total_sales', render: (v: string) => num(v) },
-    { title: 'إجمالي المستحق', dataIndex: 'total_due', render: (v: string) => num(v) },
   ];
 
   const printSummary = () => printReport<Plan>(
@@ -345,34 +335,58 @@ export default function CustomerBonus() {
     );
   };
 
-  const lineColumns: ColumnsType<Line> = [
-    { title: 'التاريخ', dataIndex: 'date', width: 105 },
-    { title: 'البيان', dataIndex: 'kind', width: 120, render: (k: Line['kind']) => KIND_LABEL[k] },
-    {
-      title: 'المستند', dataIndex: 'number', width: 130,
-      render: (v: string | null, l) => (l.kind === 'opening'
-        ? '-'
-        : <DocRef kind={DOC_KIND[l.kind as keyof typeof DOC_KIND]} id={l.doc_id} label={v} />),
-    },
-    {
-      title: 'الصنف', dataIndex: 'family', width: 80,
-      render: (f: Family) => <Tag color={f === 'بولي' ? 'blue' : 'default'}>{f}</Tag>,
-    },
-    { title: 'المسحوبات', dataIndex: 'sales', width: 120, align: 'right', render: (v: string) => (num(v) ? money(v) : '') },
-    { title: 'البونص', dataIndex: 'bonus', width: 110, align: 'right', render: (v: string) => (num(v) ? money(v) : '') },
-    { title: 'المدفوع', dataIndex: 'paid', width: 110, align: 'right', render: (v: string) => (num(v) ? money(v) : '') },
-    { title: 'الرصيد', dataIndex: 'due', width: 120, align: 'right', render: (v: string) => <b>{money(v)}</b> },
-    { title: 'ملاحظات', dataIndex: 'notes', ellipsis: true },
-    {
-      title: '', key: 'x', width: 50,
-      render: (_: unknown, l) => (l.kind === 'payout' && canPay ? (
-        <Popconfirm title={`حذف ${l.number}؟ سيُلغى قيده.`} okText="حذف" cancelText="إلغاء"
-          onConfirm={() => removePayout(l)}>
-          <Button type="text" danger icon={<DeleteOutlined />} />
-        </Popconfirm>
-      ) : null),
-    },
+  const amount = (v: string) => (num(v) ? money(v) : '');
+  const docCell = (v: string | null, l: Line) => (l.kind === 'opening'
+    ? KIND_LABEL.opening
+    : <DocRef kind={DOC_KIND[l.kind as keyof typeof DOC_KIND]} id={l.doc_id} label={v} />);
+  const dropCell = {
+    title: '', key: 'x', width: 44,
+    render: (_: unknown, l: Line) => (l.kind === 'payout' && canPay ? (
+      <Popconfirm title={`حذف ${l.number}؟ سيُلغى قيده.`} okText="حذف" cancelText="إلغاء"
+        onConfirm={() => removePayout(l)}>
+        <Button type="text" size="small" danger icon={<DeleteOutlined />} />
+      </Popconfirm>
+    ) : null),
+  };
+
+  const familyLines = (family: Family) => {
+    let running = 0;
+    return (current?.lines || []).filter((l) => l.family === family).map((l, i) => {
+      running += num(l.bonus) - num(l.paid);
+      return { ...l, seq: i + 1, running };
+    });
+  };
+  type Row = Line & { seq: number; running: number };
+  const polyLines = familyLines('بولي');
+  const whiteLines = familyLines('أبيض');
+
+  const polyColumns: ColumnsType<Row> = [
+    { title: 'الرقم', dataIndex: 'seq', width: 55, align: 'center' },
+    { title: 'تاريخ الفترة', dataIndex: 'date', width: 100 },
+    { title: 'المستند', dataIndex: 'number', width: 125, render: docCell },
+    { title: 'مسحوبات الفترة', dataIndex: 'sales', width: 115, align: 'right', render: amount },
+    { title: `البونص ${current ? pct(current.plan.poly_pct) : ''}`, dataIndex: 'bonus', width: 105, align: 'right', render: amount },
+    { title: 'مدفوع', dataIndex: 'paid', width: 105, align: 'right', render: amount },
+    { title: 'مستحق', dataIndex: 'running', width: 115, align: 'right', render: (v: number) => <b>{money(v)}</b> },
+    dropCell,
   ];
+
+  const whiteColumns: ColumnsType<Row> = [
+    { title: 'التاريخ', dataIndex: 'date', width: 100 },
+    { title: 'المستند', dataIndex: 'number', width: 125, render: docCell },
+    { title: 'مسحوبات أبيض', dataIndex: 'sales', width: 115, align: 'right', render: amount },
+    { title: `بونص ${current ? pct(current.plan.white_pct) : ''}`, dataIndex: 'bonus', width: 100, align: 'right', render: amount },
+    { title: 'المدفوع', dataIndex: 'paid', width: 100, align: 'right', render: amount },
+    dropCell,
+  ];
+
+  const headCell = (label: string, value: React.ReactNode) => ({ label, value });
+  const strip = (cells: { label: string; value: React.ReactNode }[]) => (
+    <table className="bonus-strip">
+      <thead><tr>{cells.map((c) => <th key={c.label}>{c.label}</th>)}</tr></thead>
+      <tbody><tr>{cells.map((c) => <td key={c.label}>{c.value}</td>)}</tr></tbody>
+    </table>
+  );
 
   const p = current?.plan;
 
@@ -400,27 +414,14 @@ export default function CustomerBonus() {
       >
         <Table
           className="sl-table" rowKey="customer_id" size="middle" bordered loading={loading}
-          dataSource={filtered} columns={columns} scroll={{ x: 1900 }}
+          dataSource={filtered} columns={columns} scroll={{ x: 1250 }}
           pagination={{ pageSize: PAGE_SIZE, showSizeChanger: true }}
           onRow={(r) => ({ onClick: () => openDetail(r.customer_id), style: { cursor: 'pointer' } })}
-          summary={() => (filtered.length ? (
-            <Table.Summary.Row>
-              <Table.Summary.Cell index={0} colSpan={5}><b>الإجمالي ({filtered.length})</b></Table.Summary.Cell>
-              {(['poly_sales', 'poly_bonus', 'poly_paid', 'poly_due'] as (keyof Plan)[]).map((k, i) => (
-                <Table.Summary.Cell key={k} index={5 + i} align="right"><b>{money(sumOf(filtered, k))}</b></Table.Summary.Cell>
-              ))}
-              <Table.Summary.Cell index={9} />
-              {(['white_sales', 'white_bonus', 'white_paid', 'white_due', 'total_sales', 'total_due'] as (keyof Plan)[])
-                .map((k, i) => (
-                  <Table.Summary.Cell key={k} index={10 + i} align="right"><b>{money(sumOf(filtered, k))}</b></Table.Summary.Cell>
-                ))}
-            </Table.Summary.Row>
-          ) : null)}
         />
       </ListPage>
 
       <Drawer
-        open={!!current || detailLoading} width="min(1100px, 100vw)" placement="left" destroyOnClose
+        open={!!current || detailLoading} width="min(1700px, 100vw)" placement="left" destroyOnClose
         title={p ? `كشف بونص ${p.customer_name}` : 'كشف البونص'}
         onClose={() => setCurrent(null)}
         extra={p && (
@@ -439,26 +440,40 @@ export default function CustomerBonus() {
       >
         {p && (
           <>
-            <Descriptions size="small" bordered column={4} style={{ marginBottom: 16 }}>
-              <Descriptions.Item label="من تاريخ">{p.start_date}</Descriptions.Item>
-              <Descriptions.Item label="نسبة البولي">{pct(p.poly_pct)}</Descriptions.Item>
-              <Descriptions.Item label="نسبة الأبيض">{pct(p.white_pct)}</Descriptions.Item>
-              <Descriptions.Item label="المندوب">{p.rep_name || '-'}</Descriptions.Item>
-              <Descriptions.Item label="مسحوبات البولي">{money(p.poly_sales)}</Descriptions.Item>
-              <Descriptions.Item label="بونص البولي">{money(p.poly_bonus)}</Descriptions.Item>
-              <Descriptions.Item label="مدفوع البولي">{money(p.poly_paid)}</Descriptions.Item>
-              <Descriptions.Item label="مستحق البولي"><b>{money(p.poly_due)}</b></Descriptions.Item>
-              <Descriptions.Item label="مسحوبات الأبيض">{money(p.white_sales)}</Descriptions.Item>
-              <Descriptions.Item label="بونص الأبيض">{money(p.white_bonus)}</Descriptions.Item>
-              <Descriptions.Item label="مدفوع الأبيض">{money(p.white_paid)}</Descriptions.Item>
-              <Descriptions.Item label="مستحق الأبيض"><b>{money(p.white_due)}</b></Descriptions.Item>
-              {p.notes && <Descriptions.Item label="ملاحظات" span={4}>{p.notes}</Descriptions.Item>}
-            </Descriptions>
-            <Table
-              rowKey={(l) => `${l.kind}-${l.doc_id ?? l.family}`} size="small" bordered
-              loading={detailLoading} dataSource={current?.lines || []} columns={lineColumns}
-              pagination={{ pageSize: 50, showSizeChanger: true }}
-            />
+            <div className="bonus-sheet">
+              <div className="bonus-side">
+                {strip([
+                  headCell('الكود', p.customer_code),
+                  headCell('اسم العميل', p.customer_name),
+                  headCell('تليفون العميل', p.phone || '-'),
+                  headCell('العنوان', p.address || '-'),
+                  headCell('مندوب البيع', p.rep_name || '-'),
+                  headCell('مسحوبات', money(p.poly_sales)),
+                  headCell('إجمالي البونص', money(p.poly_bonus)),
+                  headCell('بونص مدفوع', money(p.poly_paid)),
+                  headCell('بونص مستحق', <b>{money(p.poly_due)}</b>),
+                ])}
+                <Table<Row>
+                  rowKey={(l) => `${l.kind}-${l.doc_id ?? l.seq}`} size="small" bordered
+                  loading={detailLoading} dataSource={polyLines} columns={polyColumns}
+                  pagination={{ pageSize: 100, showSizeChanger: true, size: 'small' }}
+                />
+              </div>
+              <div className="bonus-side bonus-white">
+                {strip([
+                  headCell('إجمالي مسحوبات', money(p.white_sales)),
+                  headCell('إجمالي البونص', money(p.white_bonus)),
+                  headCell('إجمالي الواصل', money(p.white_paid)),
+                  headCell('باقي بونص', <b>{money(p.white_due)}</b>),
+                ])}
+                <Table<Row>
+                  rowKey={(l) => `${l.kind}-${l.doc_id ?? l.seq}`} size="small" bordered
+                  loading={detailLoading} dataSource={whiteLines} columns={whiteColumns}
+                  pagination={{ pageSize: 100, showSizeChanger: true, size: 'small' }}
+                />
+              </div>
+            </div>
+            {p.notes && <div style={{ marginTop: 8 }}>{p.notes}</div>}
           </>
         )}
       </Drawer>

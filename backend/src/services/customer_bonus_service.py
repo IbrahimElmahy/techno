@@ -150,6 +150,7 @@ def _row(plan: CustomerBonusPlan, customer: Customer, rep: str | None,
     row = {
         "customer_id": customer.id, "customer_code": customer.code,
         "customer_name": customer.name, "rep_name": rep,
+        "phone": customer.phone, "address": customer.address,
         "start_date": str(plan.start_date), "active": plan.active, "notes": plan.notes,
         "poly_pct": str(plan.poly_pct), "white_pct": str(plan.white_pct),
         "opening_poly_paid": str(to_money(plan.opening_poly_paid or 0)),
