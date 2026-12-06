@@ -145,8 +145,14 @@ def _location_names(db: Session) -> dict[tuple[str, int], str]:
     for w in db.scalars(select(Warehouse)).all():
         out[("warehouse", w.id)] = w.name
     users = {u.id: (u.full_name or u.username) for u in db.scalars(select(User)).all()}
-    for c in db.scalars(select(Custody)).all():
+    custodies = db.scalars(select(Custody)).all()
+    per_rep: dict[int | None, int] = {}
+    for c in custodies:
+        per_rep[c.rep_id] = per_rep.get(c.rep_id, 0) + 1
+    for c in custodies:
         label = users.get(c.rep_id or 0, f"#{c.rep_id}")
+        if c.family and per_rep.get(c.rep_id, 0) > 1:
+            label = f"{label} — {c.family}"
         out[("custody", c.id)] = f"عهدة {label}"
     return out
 
@@ -161,11 +167,29 @@ def _branch_warehouses(db: Session, branch_id: int | None) -> set[int] | None:
                                 | (Warehouse.branch_id.is_(None)))).all()}
 
 
-def _only_mine(stmt, mine: set[int] | None):
+def _branch_custodies(db: Session, branch_id: int | None) -> set[int] | None:
+    if branch_id is None:
+        return None
+    from src.models.ledger import Account
+    from src.models.user import User
+    from src.models.warehouse import Custody
+
+    rows = db.execute(
+        select(Custody.id, User.branch_id, Account.branch_id)
+        .outerjoin(User, User.id == Custody.rep_id)
+        .outerjoin(Account, Account.id == Custody.account_id)).all()
+    return {cid for cid, rep_branch, acc_branch in rows
+            if (rep_branch if rep_branch is not None else acc_branch) == branch_id}
+
+
+def _only_mine(stmt, mine: set[int] | None, held: set[int] | None = None):
     if mine is None:
         return stmt
-    return stmt.where((StockMovement.location_kind != LocationKind.warehouse)
-                      | (StockMovement.location_id.in_(mine)))
+    return stmt.where(
+        ((StockMovement.location_kind == LocationKind.warehouse)
+         & StockMovement.location_id.in_(mine))
+        | ((StockMovement.location_kind == LocationKind.custody)
+           & StockMovement.location_id.in_(held or set())))
 
 
 def _doc_mine(model, branch_id: int | None):
@@ -197,12 +221,13 @@ def balance(db: Session, item_id: int, *, branch_id: int | None = None) -> dict:
         else_=-StockMovement.quantity,
     )
     mine = _branch_warehouses(db, branch_id)
+    mine_custody = _branch_custodies(db, branch_id)
     held = {
         (kind if isinstance(kind, str) else kind.value, loc_id): _qty(q)
         for kind, loc_id, q in db.execute(
             _only_mine(select(StockMovement.location_kind, StockMovement.location_id,
                               func.coalesce(func.sum(signed), 0))
-                       .where(StockMovement.item_id == item_id), mine)
+                       .where(StockMovement.item_id == item_id), mine, mine_custody)
             .group_by(StockMovement.location_kind, StockMovement.location_id)
         ).all()
     }
@@ -218,6 +243,10 @@ def balance(db: Session, item_id: int, *, branch_id: int | None = None) -> dict:
             "quantity": str(held.get(("warehouse", w.id), ZERO_QTY)),
         })
     for c in db.scalars(select(Custody).order_by(Custody.id)).all():
+        if mine_custody is not None and c.id not in mine_custody:
+            continue
+        if not c.active and not held.get(("custody", c.id)):
+            continue
         locations.append({
             "kind": "custody", "id": c.id,
             "name": names.get(("custody", c.id), f"عهدة #{c.id}"),
@@ -280,6 +309,7 @@ def profile(db: Session, item_id: int, *, limit: int = 200,
 
     names = _location_names(db)
     mine = _branch_warehouses(db, branch_id)
+    mine_custody = _branch_custodies(db, branch_id)
 
     signed = case(
         (StockMovement.direction == StockDirection.in_, StockMovement.quantity),
@@ -288,7 +318,7 @@ def profile(db: Session, item_id: int, *, limit: int = 200,
     per_location = db.execute(
         _only_mine(select(StockMovement.location_kind, StockMovement.location_id,
                           func.coalesce(func.sum(signed), 0))
-                   .where(StockMovement.item_id == item_id), mine)
+                   .where(StockMovement.item_id == item_id), mine, mine_custody)
         .group_by(StockMovement.location_kind, StockMovement.location_id)
     ).all()
     stock_rows = []
@@ -381,7 +411,8 @@ def profile(db: Session, item_id: int, *, limit: int = 200,
             "is_reversal": m.reverses_movement_id is not None,
         }
         for m in db.scalars(
-            _only_mine(select(StockMovement).where(StockMovement.item_id == item_id), mine)
+            _only_mine(select(StockMovement).where(StockMovement.item_id == item_id), mine,
+                       mine_custody)
             .order_by(StockMovement.id.desc()).limit(limit)
         ).all()
     ]
