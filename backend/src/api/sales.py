@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -933,6 +934,43 @@ def delete_sale(
     db.commit()
 
 
+_APP_UUID = re.compile(r"^inv-(\d{13,17})-")
+_TWIN_WINDOW_US = 900_000_000
+
+
+def _uuid_micros(uuid: str | None) -> int | None:
+    m = _APP_UUID.match(uuid or "")
+    return int(m.group(1)) if m else None
+
+
+def _line_key(item_id, quantity) -> tuple:
+    return (int(item_id), to_money(Decimal(str(quantity))))
+
+
+def _app_twin(db: Session, body: SaleCreate) -> SalesInvoice | None:
+    born = _uuid_micros(body.client_uuid)
+    if born is None or not body.lines:
+        return None
+    want = sorted(_line_key(ln.item_id, ln.quantity) for ln in body.lines)
+    cash = to_money(body.cash_amount or 0)
+    rows = db.scalars(select(SalesInvoice).options(selectinload(SalesInvoice.lines)).where(
+        SalesInvoice.customer_id == body.customer_id,
+        SalesInvoice.client_uuid.like("inv-%"),
+        SalesInvoice.invoice_date == body.invoice_date,
+        SalesInvoice.is_bonus.is_(True) if body.is_bonus else or_(
+            SalesInvoice.is_bonus.is_(False), SalesInvoice.is_bonus.is_(None)),
+    )).all()
+    for inv in rows:
+        other = _uuid_micros(inv.client_uuid)
+        if other is None or abs(other - born) > _TWIN_WINDOW_US:
+            continue
+        if to_money(inv.cash_amount or 0) != cash:
+            continue
+        if sorted(_line_key(ln.item_id, ln.quantity) for ln in inv.lines) == want:
+            return inv
+    return None
+
+
 @router.post("", response_model=SalesInvoiceOut, status_code=status.HTTP_201_CREATED)
 def create_sale(
     body: SaleCreate,
@@ -944,6 +982,9 @@ def create_sale(
             SalesInvoice.client_uuid == body.client_uuid))
         if seen is not None:
             return _inv_out(seen, db)
+        twin = _app_twin(db, body)
+        if twin is not None:
+            return _inv_out(twin, db)
 
     inv = _build_sale(db, body, current)
     if body.from_order_id:

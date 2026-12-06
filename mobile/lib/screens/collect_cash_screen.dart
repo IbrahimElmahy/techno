@@ -24,6 +24,7 @@ class _CollectCashScreenState extends State<CollectCashScreen> {
   final _amount = TextEditingController();
   final _notes = TextEditingController();
   bool _saving = false;
+  bool _locked = false;
   List<Map<String, Object?>> _recent = [];
 
   @override
@@ -145,6 +146,16 @@ class _CollectCashScreenState extends State<CollectCashScreen> {
   }
 
   Future<void> _save() async {
+    if (_locked || _saving) return;
+    _locked = true;
+    try {
+      await _saveOnce();
+    } finally {
+      _locked = false;
+    }
+  }
+
+  Future<void> _saveOnce() async {
     final amount = _typed;
     if (_customer == null) return _say('اختر العميل');
     if (_family == null) return _say('هل هذا المبلغ أبيض أم بولي؟');

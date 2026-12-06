@@ -45,6 +45,7 @@ class _SaleInvoiceScreenState extends State<SaleInvoiceScreen> {
   final List<SaleCouponRow> _coupons = [];
   final List<SaleDraftLine> _lines = [];
   bool _saving = false;
+  bool _locked = false;
 
   _BonusTarget? _bonusFor;
 
@@ -515,6 +516,16 @@ class _SaleInvoiceScreenState extends State<SaleInvoiceScreen> {
   }
 
   Future<void> _save() async {
+    if (_locked || _saving) return;
+    _locked = true;
+    try {
+      await _saveOnce();
+    } finally {
+      _locked = false;
+    }
+  }
+
+  Future<void> _saveOnce() async {
     if (_customer == null) return _say('اختر العميل');
     if (_family == null) {
       return _say('اختر نوع الفاتورة — أبيض أو بولي');
