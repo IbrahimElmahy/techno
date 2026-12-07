@@ -454,6 +454,17 @@ export default function Catalog() {
     patchRow(r.id, () => ({ default_discount_pct: s }));
   };
 
+  const saveMinStock = async (r: ItemRecord, v: number) => {
+    const s = v > 0 ? String(v) : null;
+    try {
+      await api.patch(`/api/v1/items/${r.id}`, { min_stock: s });
+      patchRow(r.id, () => ({ min_stock: s }));
+    } catch (err: any) {
+      message.error(err?.response?.data?.detail?.message || 'تعذر الحفظ');
+      throw err;
+    }
+  };
+
   const saveExtra = async (r: ItemRecord, patch: { extra_discount_max_pct?: string | null; extra_discount_enabled?: boolean }) => {
     try {
       await api.patch(`/api/v1/items/${r.id}`, patch);
@@ -836,6 +847,31 @@ export default function Catalog() {
           : b;
       },
       sorter: (a: any, b: any) => Number(a.on_hand || 0) - Number(b.on_hand || 0),
+    },
+    {
+      title: 'حد إعادة الطلب',
+      key: 'min_stock',
+      width: 120,
+      align: 'left' as const,
+      sorter: (a: ItemRecord, b: ItemRecord) => Number(a.min_stock ?? -1) - Number(b.min_stock ?? -1),
+      render: (_: any, r: ItemRecord) => {
+        const lo = r.min_stock != null ? Number(r.min_stock) : null;
+        const below = lo !== null && Number((r as ItemRecord & { on_hand?: string }).on_hand || 0) < lo;
+        if (canManageItems) {
+          return (
+            <div style={below ? { outline: '1px solid #ff4d4f', borderRadius: 4 } : undefined}>
+              <InlineNumberCell
+                gridCol="min_stock" min={0} emptyAs={0} value={lo}
+                onCommit={(v) => saveMinStock(r, v)} />
+            </div>
+          );
+        }
+        return lo === null
+          ? <span style={{ color: '#d9d9d9' }}>—</span>
+          : <b style={{ color: below ? '#cf1322' : undefined }}>
+              {lo.toLocaleString(numeralsLocale(), { maximumFractionDigits: 3 })}
+            </b>;
+      },
     },
     ...(canManageItems ? [{
       title: '',
