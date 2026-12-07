@@ -289,6 +289,13 @@ def warehouse_reorder_report(
         db, branch_id=branch_scope.visible_branch_id(current), warehouse_id=warehouse_id)
 
 
+@router.get("/reorder/alerts")
+def reorder_alerts(
+    current: CurrentUser = Depends(require_capability(CAP_STOCK_READ)),
+    db: Session = Depends(get_db),
+):
+    return reporting.reorder_alerts(db, branch_id=branch_scope.visible_branch_id(current))
+
 class WarehouseLimitIn(BaseModel):
     item_id: int
     warehouse_id: int

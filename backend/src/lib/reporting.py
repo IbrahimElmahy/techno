@@ -477,6 +477,62 @@ def reorder(db: Session, *, branch_id: int | None = None, include_all: bool = Fa
 
 
 
+def reorder_alerts(db: Session, *, branch_id: int | None = None) -> dict:
+    from sqlalchemy import and_, true
+
+    from src.models.stock import ItemWarehouseLimit
+    from src.models.warehouse import Warehouse
+
+    signed = func.coalesce(func.sum(case(
+        (StockMovement.direction == StockDirection.in_, StockMovement.quantity),
+        else_=-StockMovement.quantity,
+    )), 0)
+    mine = branch_warehouse_ids(db, branch_id)
+    rows = []
+
+    by_wh = (
+        select(Item.id, Item.name, Item.unit_of_measure, Warehouse.id, Warehouse.name,
+               ItemWarehouseLimit.min_qty, signed)
+        .select_from(ItemWarehouseLimit)
+        .join(Item, Item.id == ItemWarehouseLimit.item_id)
+        .join(Warehouse, Warehouse.id == ItemWarehouseLimit.warehouse_id)
+        .outerjoin(StockMovement, and_(
+            StockMovement.item_id == ItemWarehouseLimit.item_id,
+            StockMovement.location_kind == LocationKind.warehouse,
+            StockMovement.location_id == ItemWarehouseLimit.warehouse_id))
+        .where(ItemWarehouseLimit.min_qty.is_not(None), Item.active.is_(True))
+        .group_by(Item.id, Item.name, Item.unit_of_measure, Warehouse.id, Warehouse.name,
+                  ItemWarehouseLimit.min_qty)
+        .having(signed < ItemWarehouseLimit.min_qty))
+    if mine is not None:
+        by_wh = by_wh.where(ItemWarehouseLimit.warehouse_id.in_(mine or {-1}))
+    for item_id, name, unit, wid, wname, lo, have in db.execute(by_wh).all():
+        rows.append({"key": f"{item_id}-{wid}", "item_id": item_id, "name": name, "unit": unit,
+                     "warehouse_id": wid, "warehouse_name": wname,
+                     "on_hand": str(to_qty(have)), "min_stock": str(to_qty(lo))})
+
+    by_item = (
+        select(Item.id, Item.name, Item.unit_of_measure, Item.min_stock, signed)
+        .select_from(Item)
+        .outerjoin(StockMovement, and_(
+            StockMovement.item_id == Item.id,
+            StockMovement.location_kind == LocationKind.warehouse,
+            StockMovement.location_id.in_(mine or {-1}) if mine is not None else true()))
+        .where(Item.min_stock.is_not(None), Item.active.is_(True))
+        .group_by(Item.id, Item.name, Item.unit_of_measure, Item.min_stock)
+        .having(signed < Item.min_stock))
+    if mine is not None:
+        by_item = by_item.having(func.count(StockMovement.id) > 0)
+    for item_id, name, unit, lo, have in db.execute(by_item).all():
+        rows.append({"key": f"{item_id}", "item_id": item_id, "name": name, "unit": unit,
+                     "warehouse_id": None, "warehouse_name": None,
+                     "on_hand": str(to_qty(have)), "min_stock": str(to_qty(lo))})
+
+    rows.sort(key=lambda r: (r["warehouse_name"] or "", r["name"]))
+    return {"rows": rows, "count": len(rows)}
+
+
+
 def stock_value(db: Session, *, warehouse_id: int | None = None,
                 branch_id: int | None = None) -> dict:
     from src.models.catalog import ItemPrice

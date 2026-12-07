@@ -39,6 +39,7 @@ import { useFullscreen } from './FullscreenToggle';
 import Logo from './Logo';
 import BranchFilter, { BranchBadge } from './BranchFilter';
 import ViewAsSelect, { ViewAsBanner } from './ViewAsSelect';
+import ReorderBell from './ReorderBell';
 import { useTabs } from './TabsContext';
 import TabWorkspace from './TabWorkspace';
 import { QuickCreateHost } from './QuickCreate';
@@ -363,6 +364,7 @@ export default function AppLayout() {
             {(user?.role === 'owner' || user?.role === 'system_admin' || (user?.branch_ids?.length ?? 0) > 1)
               ? <BranchFilter allowed={user?.branch_ids} /> : <BranchBadge branchId={user?.branch_id} />}
             <ViewAsSelect />
+            <ReorderBell />
             <ShortcutsDock userId={(user as any)?.id} tree={buildItems([...NAVIGATION, ...EXTRA_SECTIONS])}
               openTab={openTab} />
             <ContrastHeaderButton />
