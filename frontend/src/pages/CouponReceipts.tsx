@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PAGE_SIZE_OPTIONS } from '../utils/pagination';
 import { searchFilter, searchRank } from '../utils/arabicSort';
 import {
-  Alert, Button, Col, DatePicker, Descriptions, Empty, Input, Modal, Row, Segmented, Select,
+  Alert, Button, Col, DatePicker, Descriptions, Empty, Input, Modal, Popconfirm, Row, Segmented, Select,
   Space, Table, Tag, Tooltip, Typography, message,
 } from 'antd';
 import dayjs, { Dayjs } from 'dayjs';
@@ -16,7 +16,6 @@ import {
 } from '@ant-design/icons';
 import { api } from '../api/client';
 import { useAuth } from '../components/AuthProvider';
-import { Popconfirm } from '../components/noConfirm';
 import { useTableColumns } from '../components/ColumnSettings';
 import DocumentLink from '../components/DocumentLink';
 import DocOpening from '../components/DocOpening';
@@ -576,7 +575,7 @@ export default function CouponReceipts() {
               onClick={() => openEdit(r)} />
           </Tooltip>
         )}
-        <Popconfirm title="هل تريد حذف هذا الاستلام؟ ستعود أرقامه للتداول" onConfirm={() => remove(r)}>
+        <Popconfirm title={`حذف ${r.document_number}؟`} description="ستعود أرقامه للتداول" okText="حذف" cancelText="إلغاء" okButtonProps={{ danger: true }} placement="right" disabled={busy} onConfirm={() => remove(r)}>
           <Tooltip title="حذف">
             <Button type="text" danger icon={<DeleteOutlined />} disabled={busy} />
           </Tooltip>
