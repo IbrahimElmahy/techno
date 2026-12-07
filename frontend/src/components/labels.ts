@@ -22,6 +22,7 @@ export const ENTRY_TYPE_LABEL: Record<string, string> = {
   expense_bill: 'فاتورة مصروف',
   settlement_discount: 'خصم مسموح/مكتسب',
   inventory: 'قيد مخزني',
+  subcontract: 'تشغيل خارجي',
   netting: 'مقاصة',
   depreciation: 'إهلاك',
   asset_disposal: 'استبعاد أصل',

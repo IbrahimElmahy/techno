@@ -132,12 +132,17 @@ def _build_lines(db: Session, order: ProductionOrder, products) -> None:
         expense = to_money(p.get("expense_amount") or 0)
         if expense < ZERO:
             raise ProductionOrderError("لا يمكن أن تكون المصاريف سالبة.")
+        unit_fee = to_money(p.get("unit_fee") or 0) if order.subcontractor_id else ZERO
+        if unit_fee < ZERO:
+            raise ProductionOrderError("لا يمكن أن تكون أجرة التشغيل سالبة.")
+        if order.subcontractor_id:
+            expense = to_money(actual * unit_fee)
 
         line = ProductionOrderProduct(
             order_id=order.id, item_id=item.id, warehouse_id=p_wh,
             planned_quantity=planned, quantity=actual, unit=p_unit, unit_factor=to_factor(p_factor),
             bom_id=p.get("bom_id"), material_cost=ZERO, expense_amount=expense,
-            total_cost=ZERO, unit_cost=ZERO)
+            total_cost=ZERO, unit_cost=ZERO, unit_fee=unit_fee)
         order.products.append(line)
         db.flush()
 
@@ -171,9 +176,15 @@ def _build_lines(db: Session, order: ProductionOrder, products) -> None:
             waste = to_qty(m.get("waste_quantity") or 0)
             if waste < to_qty(0) or waste > m_qty:
                 raise ProductionOrderError("يجب أن تكون كمية الهالك بين صفر والكمية المصروفة.")
+            m_wh = _warehouse(db, raw, m.get("warehouse_id"))
+            if order.subcontractor_id:
+                wh = db.get(Warehouse, m_wh)
+                if wh is not None and not wh.inventory_role:
+                    raise ProductionOrderError(
+                        f"حدّد حساب المخزون لمخزن «{wh.name}» من شاشة المخازن أولاً.")
             order.materials.append(ProductionOrderMaterial(
                 order_id=order.id, product_line_id=line.id, item_id=raw.id,
-                warehouse_id=_warehouse(db, raw, m.get("warehouse_id")),
+                warehouse_id=m_wh,
                 planned_quantity=m_planned, quantity=m_qty, unit=m_unit,
                 unit_factor=to_factor(m_factor), unit_cost=ZERO, line_cost=ZERO,
                 waste_quantity=waste,
@@ -192,6 +203,101 @@ def _build_lines(db: Session, order: ProductionOrder, products) -> None:
     order.material_quantity = total_material_qty
     order.material_cost = ZERO
     order.total_cost = to_money(total_expense)
+    db.flush()
+
+
+def _set_subcontract(db: Session, order: ProductionOrder, header: dict) -> None:
+    from src.models.supplier import Supplier
+
+    if "subcontractor_id" in header:
+        sid = header.get("subcontractor_id") or None
+        if sid is not None and db.get(Supplier, int(sid)) is None:
+            raise ProductionOrderError("المصنّع الخارجي غير موجود في الموردين.")
+        order.subcontractor_id = int(sid) if sid is not None else None
+    if "waste_allowed_pct" in header:
+        pct = header.get("waste_allowed_pct")
+        if pct is not None and not (ZERO <= Decimal(str(pct)) <= Decimal(100)):
+            raise ProductionOrderError("نسبة الهالك المسموحة بين صفر و١٠٠.")
+        order.waste_allowed_pct = pct if order.subcontractor_id else None
+
+
+def excess_waste(order: ProductionOrder) -> list[dict]:
+    if not order.subcontractor_id or order.waste_allowed_pct is None:
+        return []
+    pct = Decimal(str(order.waste_allowed_pct))
+    out = []
+    for m in order.materials:
+        allowed = to_qty(to_qty(m.quantity) * pct / Decimal(100))
+        extra = to_qty(to_qty(m.waste_quantity) - allowed)
+        if extra > to_qty(0):
+            out.append({"material_id": m.id, "product_line_id": m.product_line_id,
+                        "item_id": m.item_id, "allowed": allowed, "excess": extra,
+                        "value": to_money(extra * to_money(m.unit_cost))})
+    return out
+
+
+def _fee_lines(db: Session, order: ProductionOrder):
+    from src.models.ledger import Direction
+    from src.services import perpetual_service, supplier_service
+    from src.services.ledger_service import LineInput
+
+    done = order.state == ProductionState.done
+    fee = to_money(sum((to_qty(p.received_quantity) * to_money(p.unit_fee)
+                        for p in order.products), ZERO))
+    charge = to_money(sum((r["value"] for r in excess_waste(order)), ZERO)) if done else ZERO
+    if fee <= ZERO and charge <= ZERO:
+        return []
+    first = order.products[0]
+    stock_acc = perpetual_service.location_account(
+        db, order.branch_id, LocationKind.warehouse, first.warehouse_id)         or perpetual_service.accounts(db, order.branch_id).get("finished")
+    if stock_acc is None:
+        raise ProductionOrderError(
+            "التصنيع الخارجي يحتاج حساب مخزون الإنتاج التام في الجرد المستمر لهذا الفرع.")
+    supplier_acc = supplier_service.require_account(db, order.subcontractor_id).account_id
+    doc = order.document_number
+    lines = []
+    if fee > ZERO:
+        lines += [
+            LineInput(stock_acc, Direction.debit, fee, statement=f"أجرة تشغيل خارجي — {doc}"),
+            LineInput(supplier_acc, Direction.credit, fee, statement=f"أجرة تشغيل — {doc}",
+                      partner_kind="supplier", partner_id=order.subcontractor_id),
+        ]
+    if charge > ZERO:
+        lines += [
+            LineInput(supplier_acc, Direction.debit, charge,
+                      statement=f"هالك زائد عن المسموح — {doc}",
+                      partner_kind="supplier", partner_id=order.subcontractor_id),
+            LineInput(stock_acc, Direction.credit, charge,
+                      statement=f"هالك زائد على المصنّع — {doc}"),
+        ]
+    return lines
+
+
+def sync_fee(db: Session, order: ProductionOrder, actor_user_id: int) -> None:
+    from src.services import ledger_service
+    from src.services.document_edit_service import _drop_entry
+
+    if order.fee_entry_id:
+        entry_id = order.fee_entry_id
+        order.fee_entry_id = None
+        db.flush()
+        _drop_entry(db, entry_id, actor_user_id=actor_user_id, reason="subcontract.sync",
+                    document=f"{DOC_TYPE}:{order.id}")
+    if not order.subcontractor_id or order.state == ProductionState.reversed:
+        db.flush()
+        return
+    lines = _fee_lines(db, order)
+    if not lines:
+        db.flush()
+        return
+    days = [r.receipt_date for r in order.receipts if r.receipt_date]
+    day = max(days) if days else order.production_date
+    entry = ledger_service.post_entry(
+        db, entry_type="subcontract", actor_user_id=actor_user_id, lines=lines,
+        branch_id=order.branch_id, entry_date=day,
+        description=f"تشغيل خارجي — {order.document_number}",
+        partner_kind="supplier", partner_id=order.subcontractor_id)
+    order.fee_entry_id = entry.id
     db.flush()
 
 
@@ -217,6 +323,8 @@ def create_order(
     reviewed: bool = False,
     execute: bool = False,
     allow_negative: bool = False,
+    subcontractor_id: int | None = None,
+    waste_allowed_pct=None,
 ) -> ProductionOrder:
     order = ProductionOrder(
         document_number=_doc_number(db),
@@ -230,6 +338,8 @@ def create_order(
         actor_user_id=actor_user_id)
     db.add(order)
     db.flush()
+    _set_subcontract(db, order, {"subcontractor_id": subcontractor_id,
+                                 "waste_allowed_pct": waste_allowed_pct})
     _build_lines(db, order, products)
     if order.branch_id is None and order.products and len(org_service.factory_branches(db)) != 1:
         w = db.get(Warehouse, order.products[0].warehouse_id)
@@ -262,6 +372,7 @@ def update_order(db: Session, *, order_id: int, products, actor_user_id: int, **
     for line in list(order.products):
         db.delete(line)
     db.flush()
+    _set_subcontract(db, order, header)
     _build_lines(db, order, products)
     _enforce_factory_branch(db, order)
     order.state = ProductionState.draft
@@ -311,6 +422,7 @@ def edit_done_order(db: Session, *, order_id: int, products, actor_user_id: int,
         if field in header and not (field in ("production_date", "branch_id")
                                     and header[field] is None):
             setattr(order, field, header[field])
+    _set_subcontract(db, order, header)
     _build_lines(db, order, products)
     _enforce_factory_branch(db, order)
     order.state = ProductionState.draft
@@ -502,6 +614,8 @@ def receive_output(db: Session, *, order_id: int, actor_user_id: int,
     if total <= to_qty(0):
         raise ProductionOrderError("يجب أن تكون الكمية المستلمة أكبر من صفر.")
     db.flush()
+    db.refresh(order)
+    sync_fee(db, order, actor_user_id)
     audit_service.record(db, action="production_order.receive",
                          actor_user_id=actor_user_id, entity_type="production_order",
                          entity_id=order.id, after={"quantity": str(total)})
@@ -528,6 +642,8 @@ def undo_receipt(db: Session, *, order_id: int, receipt_id: int,
         line.received_quantity = left if left > to_qty(0) else to_qty(0)
     db.delete(rc)
     db.flush()
+    db.refresh(order)
+    sync_fee(db, order, actor_user_id)
     audit_service.record(db, action="production_order.undo_receipt",
                          actor_user_id=actor_user_id, entity_type="production_order",
                          entity_id=order.id, after={"quantity": str(rc.quantity)})
@@ -593,6 +709,16 @@ def execute_order(db: Session, *, order_id: int, actor_user_id: int,
             by_line[m.product_line_id] = (
                 by_line.get(m.product_line_id, ZERO) + to_money(m.line_cost))
 
+    if order.subcontractor_id:
+        charge: dict[int, Decimal] = {}
+        for r in excess_waste(order):
+            charge[r["product_line_id"]] = charge.get(r["product_line_id"], ZERO) + r["value"]
+        for p in order.products:
+            p.expense_amount = to_money(to_qty(p.quantity) * to_money(p.unit_fee)
+                                        - charge.get(p.id, ZERO))
+        order.expense_amount = to_money(sum((to_money(p.expense_amount)
+                                             for p in order.products), ZERO))
+
     material_cost = ZERO
     for p in order.products:
         remaining = to_qty(to_qty(p.quantity) - to_qty(p.received_quantity))
@@ -614,6 +740,7 @@ def execute_order(db: Session, *, order_id: int, actor_user_id: int,
     order.total_cost = to_money(material_cost + order.expense_amount)
     order.state = ProductionState.done
     db.flush()
+    sync_fee(db, order, actor_user_id)
     audit_service.record(db, action="production_order.execute", actor_user_id=actor_user_id,
                          entity_type="production_order", entity_id=order.id,
                          after={"cost": str(order.total_cost)})
@@ -690,6 +817,14 @@ def purge_order(db: Session, *, order_id: int, actor_user_id: int, pair_ok: bool
     doc = order.document_number
     before = {"doc": doc, "state": order.state.value if order.state else None,
               "branch_id": order.branch_id}
+    if order.fee_entry_id:
+        from src.services.document_edit_service import _drop_entry
+
+        entry_id = order.fee_entry_id
+        order.fee_entry_id = None
+        db.flush()
+        _drop_entry(db, entry_id, actor_user_id=actor_user_id, reason="production_order.purge",
+                    document=f"{DOC_TYPE}:{order_id}")
 
     db.execute(delete(ProductionOrderReceipt).where(ProductionOrderReceipt.order_id == order_id))
     db.execute(delete(ProductionOrderMaterial).where(
@@ -736,9 +871,16 @@ def reverse_order(db: Session, *, order_id: int, actor_user_id: int) -> Producti
         total_cost=original.total_cost, planned_quantity=original.planned_quantity,
         product_quantity=original.product_quantity,
         material_quantity=original.material_quantity,
+        subcontractor_id=original.subcontractor_id,
+        waste_allowed_pct=original.waste_allowed_pct,
         reverses_id=order_id, actor_user_id=actor_user_id)
     db.add(rev)
     db.flush()
+    if original.fee_entry_id:
+        from src.services import ledger_service
+
+        rev.fee_entry_id = ledger_service.reverse_entry(
+            db, original_id=original.fee_entry_id, actor_user_id=actor_user_id).id
 
     by_line: dict[int, int] = {}
     for p in original.products:
@@ -751,7 +893,7 @@ def reverse_order(db: Session, *, order_id: int, actor_user_id: int) -> Producti
             planned_quantity=p.planned_quantity, quantity=p.quantity,
             unit=p.unit, unit_factor=p.unit_factor, bom_id=p.bom_id,
             material_cost=p.material_cost, expense_amount=p.expense_amount,
-            total_cost=p.total_cost, unit_cost=p.unit_cost,
+            total_cost=p.total_cost, unit_cost=p.unit_cost, unit_fee=p.unit_fee,
             stock_movement_id=mirror.id if mirror else None)
         rev.products.append(line)
         db.flush()

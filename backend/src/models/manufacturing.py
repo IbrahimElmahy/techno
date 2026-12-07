@@ -3,7 +3,7 @@ from __future__ import annotations
 import enum
 from datetime import date, datetime
 
-from sqlalchemy import BigInteger, Boolean, Date, DateTime, Enum, ForeignKey, String, func
+from sqlalchemy import BigInteger, Boolean, Date, DateTime, Enum, ForeignKey, Numeric, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.core.db import Base, BigIntPK
@@ -133,6 +133,10 @@ class ProductionOrder(Base):
     reverses_id: Mapped[int | None] = mapped_column(
         ForeignKey("production_order.id"), unique=True, nullable=True
     )
+    subcontractor_id: Mapped[int | None] = mapped_column(
+        ForeignKey("supplier.id"), nullable=True, index=True)
+    waste_allowed_pct: Mapped[object | None] = mapped_column(Numeric(5, 2), nullable=True)
+    fee_entry_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     actor_user_id: Mapped[int] = mapped_column(ForeignKey("user.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
 
@@ -165,6 +169,7 @@ class ProductionOrderProduct(Base):
     total_cost: Mapped[object] = mapped_column(MONEY, nullable=False, default=0)
     unit_cost: Mapped[object] = mapped_column(MONEY, nullable=False, default=0)
     received_quantity: Mapped[object] = mapped_column(QTY, nullable=False, default=0)
+    unit_fee: Mapped[object] = mapped_column(MONEY, nullable=False, default=0)
     stock_movement_id: Mapped[int | None] = mapped_column(
         ForeignKey("stock_movement.id"), nullable=True)
 

@@ -47,6 +47,7 @@ _ROUTING: dict[str, str] = {
     "coupon_redeem_reverse": "LOY",
     "journal": "MISC",
     "reversal": "MISC",
+    "subcontract": "BILL",
 }
 
 FALLBACK_CODE = "MISC"

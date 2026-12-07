@@ -3,7 +3,7 @@ import { searchFilter, searchRank, sortByName } from '../utils/arabicSort';
 import { printWorkOrder, type WorkOrderStage } from '../print/workOrderSheet';
 import { PAGE_SIZE_OPTIONS } from '../utils/pagination';
 import {
-  Alert, Button, Card, Col, DatePicker, Divider, Empty, Form, Input, Modal, Row, Select, Space, Steps, Table, Tabs, Tag, Tooltip, message,
+  Alert, Button, Card, Col, DatePicker, Divider, Empty, Form, Input, Modal, Row, Segmented, Select, Space, Steps, Table, Tabs, Tag, Tooltip, message,
 } from 'antd';
 import { Statistic } from '../components/Statistic';
 import { InputNumber } from '../components/NumberInput';
@@ -749,6 +749,10 @@ interface POProduct {
   received_quantity?: string;
   planned_quantity: string; quantity: string; unit: string | null; bom_id: number | null;
   material_cost: string; expense_amount: string; total_cost: string; unit_cost: string;
+  unit_fee?: string;
+}
+interface POExcess {
+  material_id: number; item_id: number; allowed: string; excess: string; value: string;
 }
 interface ProductionOrder {
   id: number; document_number: string; production_date: string | null;
@@ -759,6 +763,8 @@ interface ProductionOrder {
   imported_from: string | null; reversed: boolean; is_reversal: boolean;
   products: POProduct[]; materials: POMaterial[];
   receipts?: POReceipt[];
+  subcontractor_id?: number | null; subcontractor_name?: string | null;
+  waste_allowed_pct?: string | null; fee_due?: string; excess_waste?: POExcess[];
 }
 
 const PO_STATE_TAG: Record<POState, { color: string; label: string }> = {
@@ -822,7 +828,8 @@ interface DraftMaterial {
 interface DraftProduct {
   key: number; item_id?: number; warehouse_id?: number;
   planned_quantity?: number | null; quantity?: number | null;
-  bom_id?: number | null; expense_amount?: number | null; materials: DraftMaterial[];
+  bom_id?: number | null; expense_amount?: number | null; unit_fee?: number | null;
+  materials: DraftMaterial[];
   materialsTouched?: boolean;
   quantityTouched?: boolean;
 }
@@ -871,6 +878,10 @@ function ProductionOrdersTab({
   const fillNext = React.useRef(false);
   const [statement, setStatement] = useState('');
   const [notes, setNotes] = useState('');
+  const [external, setExternal] = useState(false);
+  const [subcontractorId, setSubcontractorId] = useState<number | undefined>();
+  const [wastePct, setWastePct] = useState<number | null>(null);
+  const [suppliers, setSuppliers] = useState<{ id: number; name: string; active?: boolean }[]>([]);
   const [lines, setLines] = useState<DraftProduct[]>([]);
   const [formTab, setFormTab] = useState('work');
   const [closing, setClosing] = useState<ProductionOrder | null>(null);
@@ -935,7 +946,20 @@ function ProductionOrdersTab({
       .then((res) => { if (fillNext.current) setExternalRef((cur) => cur || res.data?.next || ''); })
       .catch(() => {});
     setNotes(''); setLines([]); setFormTab('work');
+    setExternal(false); setSubcontractorId(undefined); setWastePct(null);
   };
+
+  const loadSuppliers = () => {
+    if (suppliers.length) return;
+    api.get('/api/v1/suppliers')
+      .then((r) => setSuppliers((r.data || []).filter((x: any) => x.active !== false)))
+      .catch(() => {});
+  };
+
+  const materialsTo = (wh: number) => setLines((prev) => prev.map((ln) => ({
+    ...ln,
+    materials: ln.materials.map((m) => ({ ...m, warehouse_id: wh, warehouseTouched: true })),
+  })));
 
   const refreshBoms = () => {
     api.get('/api/v1/manufacturing/boms')
@@ -944,7 +968,8 @@ function ProductionOrdersTab({
   };
 
   const openNew = () => {
-    resetForm(); setBranchId(soleFactory); setLines([newPOProduct()]); refreshBoms(); setOpen(true);
+    resetForm(); setBranchId(soleFactory); setLines([newPOProduct()]); refreshBoms(); loadSuppliers();
+    setOpen(true);
   };
 
   const { markOpen, markClosed, opening: docOpening } = useDocRoute<ProductionOrder>({
@@ -980,10 +1005,15 @@ function ProductionOrdersTab({
     setPaperRef(r.paper_number || '');
     setStatement(r.statement1 || '');
     setNotes(r.notes || '');
+    setExternal(!!r.subcontractor_id);
+    setSubcontractorId(r.subcontractor_id ?? undefined);
+    setWastePct(r.waste_allowed_pct != null ? Number(r.waste_allowed_pct) : null);
+    loadSuppliers();
     setLines(r.products.map((p) => ({
       key: poSeq++, item_id: p.item_id, warehouse_id: p.warehouse_id ?? undefined,
       planned_quantity: Number(done ? p.quantity : p.planned_quantity), quantity: Number(p.quantity),
       bom_id: p.bom_id, expense_amount: Number(p.expense_amount),
+      unit_fee: p.unit_fee != null ? Number(p.unit_fee) : null,
       quantityTouched: true,
       materialsTouched: true,
       materials: r.materials.filter((m) => m.product_line_id === p.id).map((m) => ({
@@ -1148,6 +1178,8 @@ function ProductionOrdersTab({
     paper_number: paperRef || undefined,
     statement1: statement || undefined,
     notes: notes || undefined,
+    subcontractor_id: external ? subcontractorId ?? null : null,
+    waste_allowed_pct: external ? wastePct : null,
     ...(editingDone ? { allow_negative: true } : {}),
     products: lines.map((ln) => ({
       item_id: ln.item_id,
@@ -1155,7 +1187,8 @@ function ProductionOrdersTab({
       ...(editingDone ? { quantity: ln.planned_quantity } : {}),
       warehouse_id: ln.warehouse_id ?? undefined,
       bom_id: ln.bom_id ?? undefined,
-      expense_amount: ln.expense_amount ?? 0,
+      expense_amount: external ? 0 : ln.expense_amount ?? 0,
+      unit_fee: external ? ln.unit_fee ?? 0 : 0,
       materials: ln.materials
         .filter((m) => m.item_id && (m.planned_quantity ?? m.quantity))
         .map((m) => ({
@@ -1170,6 +1203,7 @@ function ProductionOrdersTab({
 
   const submit = async () => {
     if (!lines.length) { message.warning('أضف منتجاً واحداً على الأقل'); return; }
+    if (external && !subcontractorId) { message.warning('اختر المصنّع الخارجي'); return; }
     for (const ln of lines) {
       if (!ln.item_id || !ln.planned_quantity) {
         message.warning('كل سطر منتج يحتاج إلى صنف وكمية'); return;
@@ -1326,6 +1360,9 @@ function ProductionOrdersTab({
       render: (v: string | null) => v || '-' },
     { title: 'الفرع', key: 'branch', width: 120,
       render: (_: any, r: ProductionOrder) => branchName(r.branch_id) },
+    { title: 'جهة التصنيع', key: 'maker', width: 140,
+      render: (_: any, r: ProductionOrder) => (r.subcontractor_id
+        ? <Tag color="purple">{r.subcontractor_name || 'خارجي'}</Tag> : 'داخلي') },
     { title: 'المنتجات', key: 'np', width: 85,
       render: (_: any, r: ProductionOrder) => r.products.length },
     { title: 'المخطّط / الناتج', key: 'pq', width: 170,
@@ -1476,6 +1513,30 @@ function ProductionOrdersTab({
                   ? <Tag color="gold">منقول من a5 — اكتمل في نظامهم، وليس له مسار هنا</Tag>
                   : <POFlow state={r.state} />}
               </div>
+              {r.subcontractor_id && (
+                <Card size="small" style={{ marginBottom: 12 }}
+                  title={<Space><Tag color="purple">تشغيل خارجي</Tag>{r.subcontractor_name}</Space>}>
+                  <Space size={32} wrap>
+                    <span>أجرة الوحدة: {r.products.map((p) => (
+                      <b key={p.id} style={{ marginInlineStart: 6 }}>{money(p.unit_fee || 0)}</b>))}</span>
+                    <span>الأجرة المستحقة عن المستلم: <b>{money(r.fee_due || 0)}</b></span>
+                    <span>نسبة الهالك المسموحة: <b>{r.waste_allowed_pct != null
+                      ? `${Number(r.waste_allowed_pct)}%` : '—'}</b></span>
+                  </Space>
+                  {(r.excess_waste?.length ?? 0) > 0 && (
+                    <Table size="small" pagination={false} rowKey="material_id" style={{ marginTop: 8 }}
+                      dataSource={r.excess_waste}
+                      columns={[
+                        { title: 'هالك زائد عن المسموح', key: 'n',
+                          render: (_: any, x: POExcess) => itemName(x.item_id) },
+                        { title: 'المسموح', dataIndex: 'allowed', render: (q: string) => num(q) },
+                        { title: 'الزائد', dataIndex: 'excess', render: (q: string) => num(q) },
+                        { title: 'يُخصم من المصنّع', dataIndex: 'value',
+                          render: (v: string) => <b style={{ color: '#cf1322' }}>{money(v)}</b> },
+                      ]} />
+                  )}
+                </Card>
+              )}
               <Divider orientation="right" style={{ margin: '4px 0 8px' }}>الإنتاج التام</Divider>
               <Table size="small" pagination={false} rowKey="id" dataSource={r.products}
                 columns={[
@@ -1591,6 +1652,34 @@ function ProductionOrdersTab({
               maxLength={40} placeholder="اختياري" />
           </Col>
         </Row>
+        <Row gutter={12} style={{ marginBottom: 8 }} align="bottom">
+          <Col span={6}>
+            <div style={{ marginBottom: 4 }}>جهة التصنيع</div>
+            <Segmented block value={external ? 'ext' : 'int'}
+              onChange={(v) => setExternal(v === 'ext')}
+              options={[{ value: 'int', label: 'داخلي' }, { value: 'ext', label: 'مصنّع خارجي' }]} />
+          </Col>
+          {external && (<>
+            <Col span={7}>
+              <div style={{ marginBottom: 4 }}>المصنّع (مورد)</div>
+              <Select showSearch style={{ width: '100%' }} placeholder="اختر المورد"
+                value={subcontractorId} onChange={setSubcontractorId}
+                filterOption={searchFilter} filterSort={searchRank}
+                options={suppliers.map((x) => ({ value: x.id, label: x.name }))} />
+            </Col>
+            <Col span={4}>
+              <div style={{ marginBottom: 4 }}>نسبة الهالك المسموحة</div>
+              <InputNumber style={{ width: '100%' }} min={0} max={100} addonAfter="%"
+                value={wastePct as any} onChange={(v) => setWastePct(v == null ? null : Number(v))} />
+            </Col>
+            <Col span={7}>
+              <div style={{ marginBottom: 4 }}>مخزن الخامات لدى المصنّع</div>
+              <Select showSearch style={{ width: '100%' }} placeholder="تُصرف كل الخامات منه"
+                options={whOptions} onChange={(v) => v && materialsTo(v)}
+                filterOption={searchFilter} filterSort={searchRank} />
+            </Col>
+          </>)}
+        </Row>
 
         <Tabs
           activeKey={formTab} onChange={setFormTab}
@@ -1662,12 +1751,24 @@ function ProductionOrdersTab({
                 <Button block size="small" onClick={() => fillFromRecipe(ln.key)}>وصفة</Button>
               </Col>
             </Row>
-            <Row gutter={8} style={{ marginTop: 8 }}>
-              <Col span={7}>
-                <InputNumber style={{ width: '100%' }} min={0} placeholder="مصاريف السطر"
-                  value={ln.expense_amount as any}
-                  onChange={(v) => patchLine(ln.key, { expense_amount: v as any })} />
-              </Col>
+            <Row gutter={8} style={{ marginTop: 8 }} align="middle">
+              {external ? (<>
+                <Col span={7}>
+                  <InputNumber style={{ width: '100%' }} min={0} placeholder="أجرة التشغيل للوحدة"
+                    addonBefore="أجرة الوحدة"
+                    value={ln.unit_fee as any}
+                    onChange={(v) => patchLine(ln.key, { unit_fee: v as any })} />
+                </Col>
+                <Col span={8}>
+                  إجمالي الأجرة: <b>{money(Number(ln.unit_fee || 0) * Number(ln.planned_quantity || 0))}</b>
+                </Col>
+              </>) : (
+                <Col span={7}>
+                  <InputNumber style={{ width: '100%' }} min={0} placeholder="مصاريف السطر"
+                    value={ln.expense_amount as any}
+                    onChange={(v) => patchLine(ln.key, { expense_amount: v as any })} />
+                </Col>
+              )}
             </Row>
 
             {STAGES.map((st) => {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Button, Col, DatePicker, Form, Input, Modal, Row, Select, Space, Table, Tag, message,
+  Button, Col, DatePicker, Form, Input, Modal, Row, Segmented, Select, Space, Table, Tag, message,
 } from 'antd';
 import {
   ArrowRightOutlined, BuildOutlined, ClearOutlined, DeleteOutlined, PlusOutlined,
@@ -23,18 +23,22 @@ import { activeOptions } from '../utils/active';
 import { addNew } from '../components/QuickCreate';
 interface Item { id: number; name: string; unit_of_measure?: string | null; purchase_price?: string | null; active: boolean }
 interface Wh { id: number; name: string; branch_id?: number | null }
-interface MatLine { key: number; item_id: number; quantity: number | null; warehouse_id?: number }
+interface MatLine { key: number; item_id: number; quantity: number | null; warehouse_id?: number; waste?: number | null }
 interface ProdLine {
   key: number; product_id?: number; quantity: number | null; warehouse_id?: number;
   bom_id?: number | null; materials: MatLine[]; loading?: boolean; noRecipe?: boolean;
+  unit_fee?: number | null;
 }
-interface POProduct { id: number; item_id: number; warehouse_id: number | null; quantity: string; total_cost: string; unit_cost: string; bom_id?: number | null }
-interface POMaterial { id: number; product_line_id: number | null; item_id: number; warehouse_id: number | null; quantity: string; line_cost: string }
+interface POProduct { id: number; item_id: number; warehouse_id: number | null; quantity: string; total_cost: string; unit_cost: string; bom_id?: number | null; unit_fee?: string }
+interface POMaterial { id: number; product_line_id: number | null; item_id: number; warehouse_id: number | null; quantity: string; line_cost: string; waste_quantity?: string }
 interface PO {
   id: number; document_number: string; production_date: string | null; state: string;
   external_document_number: string | null; paper_number?: string | null; statement1: string | null; notes: string | null;
   total_cost: string; expense_amount: string; product_quantity: string; imported_from: string | null;
   reversed: boolean; is_reversal: boolean; products: POProduct[]; materials: POMaterial[];
+  subcontractor_id?: number | null; subcontractor_name?: string | null;
+  waste_allowed_pct?: string | null; fee_due?: string;
+  excess_waste?: { material_id: number; item_id: number; allowed: string; excess: string; value: string }[];
 }
 
 function unitText(q: number | null | undefined, unit?: string | null): string {
@@ -74,6 +78,16 @@ export default function RatioProduction() {
   const [paperNo, setPaperNo] = useState('');
   const [statement, setStatement] = useState('');
   const [lines, setLines] = useState<ProdLine[]>([]);
+  const [external, setExternal] = useState(false);
+  const [subcontractorId, setSubcontractorId] = useState<number | undefined>();
+  const [wastePct, setWastePct] = useState<number | null>(null);
+  const [subWh, setSubWh] = useState<number | undefined>();
+  const [suppliers, setSuppliers] = useState<{ id: number; name: string }[]>([]);
+  useEffect(() => {
+    api.get('/api/v1/suppliers')
+      .then((r) => setSuppliers((r.data || []).filter((x: any) => x.active !== false)))
+      .catch(() => {});
+  }, []);
   const seq = useRef(0);
   const nextKey = () => { seq.current += 1; return seq.current; };
   const [stock, setStock] = useState<Record<number, Record<number, number>>>({});
@@ -142,7 +156,8 @@ export default function RatioProduction() {
           ...l, loading: false, bom_id: r.data.bom_id, noRecipe: !mats.length,
           materials: mats.map((m) => ({
             key: nextKey(), item_id: m.item_id, quantity: Number(m.quantity),
-            warehouse_id: kept.get(m.item_id) ?? m.warehouse_id ?? undefined,
+            warehouse_id: kept.get(m.item_id) ?? (external ? subWh : undefined)
+              ?? m.warehouse_id ?? undefined,
           })),
         };
       }));
@@ -158,7 +173,15 @@ export default function RatioProduction() {
     l.key !== lk ? l : { ...l, materials: l.materials.map((m) => (m.key === mk ? { ...m, ...patch } : m)) })));
 
   const addProduct = () => setLines((p) => [...p, { key: nextKey(), quantity: null, materials: [] }]);
-  const reset = () => { setLines([{ key: nextKey(), quantity: null, materials: [] }]); setDocNo(''); setPaperNo(''); setStatement(''); };
+  const reset = () => {
+    setLines([{ key: nextKey(), quantity: null, materials: [] }]); setDocNo(''); setPaperNo(''); setStatement('');
+    setExternal(false); setSubcontractorId(undefined); setWastePct(null); setSubWh(undefined);
+  };
+  const materialsTo = (wh: number) => {
+    setSubWh(wh);
+    ensureStock(wh);
+    setLines((p) => p.map((l) => ({ ...l, materials: l.materials.map((m) => ({ ...m, warehouse_id: wh })) })));
+  };
   const openEntry = () => {
     reset(); setDate(dayjs()); setEditingId(null); setEntryOpen(true);
     api.get('/api/v1/manufacturing/production-orders/next-number')
@@ -172,12 +195,18 @@ export default function RatioProduction() {
     setDocNo(o.external_document_number || '');
     setPaperNo(o.paper_number || '');
     setStatement(o.statement1 || '');
+    setExternal(!!o.subcontractor_id);
+    setSubcontractorId(o.subcontractor_id ?? undefined);
+    setWastePct(o.waste_allowed_pct != null ? Number(o.waste_allowed_pct) : null);
+    setSubWh(undefined);
     setLines(o.products.map((p) => ({
       key: nextKey(), product_id: p.item_id, quantity: Number(p.quantity),
       warehouse_id: p.warehouse_id ?? undefined, bom_id: p.bom_id ?? null,
+      unit_fee: p.unit_fee != null ? Number(p.unit_fee) : null,
       materials: o.materials.filter((m) => m.product_line_id === p.id).map((m) => ({
         key: nextKey(), item_id: m.item_id, quantity: Number(m.quantity),
         warehouse_id: m.warehouse_id ?? undefined,
+        waste: m.waste_quantity != null && Number(m.waste_quantity) ? Number(m.waste_quantity) : null,
       })),
     })));
     o.materials.forEach((m) => { if (m.warehouse_id) ensureStock(m.warehouse_id); });
@@ -193,6 +222,7 @@ export default function RatioProduction() {
     const filled = lines.filter((l) => l.product_id);
     if (!outWh && filled.some((l) => !l.warehouse_id)) { message.warning('اختر مخزن الإنتاج التام'); return; }
     if (!filled.length) { message.warning('أدخل منتجاً واحداً على الأقل'); return; }
+    if (external && !subcontractorId) { message.warning('اختر المصنّع الخارجي'); return; }
     for (const l of filled) {
       const name = itemOf(l.product_id)?.name;
       if (!l.quantity || l.quantity <= 0) { message.warning(`أدخل كمية «${name}»`); return; }
@@ -212,12 +242,16 @@ export default function RatioProduction() {
         statement1: statement || null,
         execute: true,
         allow_negative: true,
+        subcontractor_id: external ? subcontractorId : null,
+        waste_allowed_pct: external ? wastePct : null,
         products: filled.map((l) => ({
           item_id: l.product_id, quantity: String(l.quantity), planned_quantity: String(l.quantity),
           warehouse_id: l.warehouse_id || outWh, bom_id: l.bom_id ?? null,
+          unit_fee: external ? String(l.unit_fee || 0) : '0',
           materials: l.materials.map((m) => ({
             item_id: m.item_id, quantity: String(m.quantity), planned_quantity: String(m.quantity),
             warehouse_id: m.warehouse_id,
+            waste_quantity: external && m.waste ? String(m.waste) : '0',
           })),
         })),
       });
@@ -267,6 +301,9 @@ export default function RatioProduction() {
           {r.reversed && <Tag color="red">متراجع</Tag>}
           {r.is_reversal && <Tag color="orange">تراجع</Tag>}
         </Space>) },
+    { title: 'جهة التصنيع', key: 'mk', width: 130, ellipsis: true,
+      render: (_: unknown, r: PO) => (r.subcontractor_id
+        ? <Tag color="purple">{r.subcontractor_name || 'خارجي'}</Tag> : 'داخلي') },
     { title: 'مستند النظام', dataIndex: 'document_number', key: 'n', width: 120, ellipsis: true,
       render: (d: string) => <span style={{ fontSize: 12, color: '#64748b' }}>{shortDoc(d)}</span> },
     { title: 'المنتجات', key: 'p', ellipsis: true,
@@ -338,6 +375,36 @@ export default function RatioProduction() {
                 </Form.Item>
               </Col>
             </Row>
+            <Row gutter={[12, 12]} style={{ marginTop: 12 }}>
+              <Col xs={24} md={5}>
+                <Form.Item label="جهة التصنيع" style={{ marginBottom: 0 }}>
+                  <Segmented block value={external ? 'ext' : 'int'} onChange={(v) => setExternal(v === 'ext')}
+                    options={[{ value: 'int', label: 'داخلي' }, { value: 'ext', label: 'مصنّع خارجي' }]} />
+                </Form.Item>
+              </Col>
+              {external && (<>
+                <Col xs={24} md={7}>
+                  <Form.Item label="المصنّع (مورد)" style={{ marginBottom: 0 }}>
+                    <Select showSearch placeholder="اختر المورد" value={subcontractorId} onChange={setSubcontractorId}
+                      filterOption={searchFilter} filterSort={searchRank}
+                      options={suppliers.map((x) => ({ value: x.id, label: x.name }))} />
+                  </Form.Item>
+                </Col>
+                <Col xs={12} md={4}>
+                  <Form.Item label="نسبة الهالك المسموحة" style={{ marginBottom: 0 }}>
+                    <InputNumber style={{ width: '100%' }} min={0} max={100} addonAfter="%"
+                      value={wastePct} onChange={(v) => setWastePct(v == null ? null : Number(v))} />
+                  </Form.Item>
+                </Col>
+                <Col xs={12} md={8}>
+                  <Form.Item label="مخزن الخامات لدى المصنّع" style={{ marginBottom: 0 }}>
+                    <Select showSearch placeholder="تُصرف كل الخامات منه" value={subWh}
+                      options={whOptions} onChange={(v: number) => materialsTo(v)}
+                      filterOption={searchFilter} filterSort={searchRank} />
+                  </Form.Item>
+                </Col>
+              </>)}
+            </Row>
           </div>
 
           <div className="sale-card">
@@ -357,6 +424,14 @@ export default function RatioProduction() {
                 { title: 'مخزن الإنتاج', width: 200, render: (_: unknown, l: ProdLine) => (
                   <Select allowClear style={{ width: '100%' }} placeholder={outWh ? whName(outWh) : 'مخزن المستند'}
                     value={l.warehouse_id} options={whOptions} onChange={(v: number) => setLine(l.key, { warehouse_id: v })} />) },
+                ...(external ? [{ title: 'أجرة الوحدة', width: 170, render: (_: unknown, l: ProdLine) => (
+                  <div>
+                    <InputNumber style={{ width: '100%' }} min={0} value={l.unit_fee ?? null} placeholder="—"
+                      onChange={(v) => setLine(l.key, { unit_fee: v as number | null })} />
+                    <div style={{ fontSize: 12, color: '#64748b' }}>
+                      الإجمالي {money(Number(l.unit_fee || 0) * Number(l.quantity || 0))}
+                    </div>
+                  </div>) }] : []),
                 { title: '', width: 160, render: (_: unknown, l: ProdLine) => (
                   l.loading ? <Tag>جارٍ حساب الخامات…</Tag>
                     : l.noRecipe ? <Tag color="red">بلا نسب</Tag>
@@ -389,6 +464,20 @@ export default function RatioProduction() {
                   const short = (m.quantity || 0) > have;
                   return <span style={{ color: short ? '#dc2626' : '#16a34a', fontWeight: 700 }}>{fmtQty(have)}</span>;
                 } },
+                ...(external ? [{ title: 'الهالك', width: 140, render: (_: unknown, m: any) => {
+                  const allowed = wastePct != null ? (m.quantity || 0) * wastePct / 100 : null;
+                  const over = allowed != null && (m.waste || 0) > allowed;
+                  return (
+                    <div>
+                      <InputNumber style={{ width: '100%' }} min={0} value={m.waste ?? null} placeholder="—"
+                        onChange={(v) => setMat(m.lineKey, m.key, { waste: v as number | null })} />
+                      {allowed != null && (
+                        <div style={{ fontSize: 12, color: over ? '#dc2626' : '#64748b' }}>
+                          المسموح {fmtQty(Number(allowed.toFixed(3)))}
+                        </div>
+                      )}
+                    </div>);
+                } }] : []),
               ]} />
             <div style={{ marginTop: 10, display: 'flex', gap: 16, alignItems: 'center' }}>
               <span>تكلفة تقديرية للخامات: <b>{money(estCost)}</b></span>
@@ -442,6 +531,9 @@ export default function RatioProduction() {
               {field('رقم الانتاج', viewing.external_document_number)}
               {field('رقم المستند الورقي', viewing.paper_number)}
               {field('مستند النظام', shortDoc(viewing.document_number))}
+              {viewing.subcontractor_id ? field('المصنّع', viewing.subcontractor_name) : null}
+              {viewing.subcontractor_id ? field('نسبة الهالك المسموحة',
+                viewing.waste_allowed_pct != null ? `${Number(viewing.waste_allowed_pct)}%` : '') : null}
               <Col xs={24} md={8}>
                 <div style={{ fontSize: 13, color: '#64748b' }}>ملاحظات</div>
                 <div style={{ fontWeight: 700, minHeight: 24 }}>{viewing.statement1 || '-'}</div>
@@ -457,6 +549,8 @@ export default function RatioProduction() {
                 { title: 'المنتج', render: (_: unknown, x: POProduct) => <b>{itemOf(x.item_id)?.name ?? x.item_id}</b> },
                 { title: 'الكمية', width: 180, render: (_: unknown, x: POProduct) => unitText(Number(x.quantity), itemOf(x.item_id)?.unit_of_measure) },
                 { title: 'مخزن الإنتاج', width: 200, render: (_: unknown, x: POProduct) => whName(x.warehouse_id) },
+                ...(viewing.subcontractor_id ? [{ title: 'أجرة الوحدة', width: 120, align: 'left' as const,
+                  render: (_: unknown, x: POProduct) => money(x.unit_fee || 0) }] : []),
                 { title: 'تكلفة الوحدة', width: 130, align: 'left' as const, render: (_: unknown, x: POProduct) => money(x.unit_cost) },
                 { title: 'الإجمالي', width: 140, align: 'left' as const, render: (_: unknown, x: POProduct) => <b>{money(x.total_cost)}</b> },
               ]} />
@@ -486,11 +580,19 @@ export default function RatioProduction() {
                 { title: 'الخامة', render: (_: unknown, m: POMaterial) => <b>{itemOf(m.item_id)?.name ?? m.item_id}</b> },
                 { title: 'الكمية', width: 180, render: (_: unknown, m: POMaterial) => unitText(Number(m.quantity), itemOf(m.item_id)?.unit_of_measure) },
                 { title: 'المخزن', width: 200, render: (_: unknown, m: POMaterial) => whName(m.warehouse_id) },
+                ...(viewing.subcontractor_id ? [{ title: 'الهالك', width: 110,
+                  render: (_: unknown, m: POMaterial) => (Number(m.waste_quantity) ? fmtQty(Number(m.waste_quantity)) : '-') }] : []),
                 { title: 'التكلفة', width: 140, align: 'left' as const, render: (_: unknown, m: POMaterial) => money(m.line_cost) },
               ]} />
             <div style={{ marginTop: 10, display: 'flex', gap: 24, flexWrap: 'wrap' }}>
               <span>اجمالي خامات: <b>{money(matTotal)}</b></span>
-              <span>مصروفات: <b>{money(viewing.expense_amount || 0)}</b></span>
+              {viewing.subcontractor_id ? (<>
+                <span>أجرة التشغيل: <b>{money(viewing.fee_due || 0)}</b></span>
+                {(viewing.excess_waste || []).length > 0 && (
+                  <span style={{ color: '#dc2626' }}>هالك زائد يُخصم من المصنّع: <b>{money(
+                    (viewing.excess_waste || []).reduce((t, x) => t + Number(x.value), 0))}</b></span>
+                )}
+              </>) : <span>مصروفات: <b>{money(viewing.expense_amount || 0)}</b></span>}
               <span>اجمالي منتجات: <b>{money(viewing.total_cost)}</b></span>
             </div>
           </div>

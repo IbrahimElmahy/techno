@@ -482,6 +482,7 @@ class POProductIn(BaseModel):
     unit: str | None = None
     bom_id: int | None = None
     expense_amount: Decimal = Decimal("0")
+    unit_fee: Decimal = Decimal("0")
     materials: list[POMaterialIn] = []
 
 
@@ -496,6 +497,8 @@ class POIn(BaseModel):
     reviewed: bool = False
     execute: bool = False
     allow_negative: bool = False
+    subcontractor_id: int | None = None
+    waste_allowed_pct: Decimal | None = Field(default=None, ge=0, le=100)
 
 
 class POMaterialOut(BaseModel):
@@ -534,6 +537,15 @@ class POProductOut(BaseModel):
     expense_amount: Decimal
     total_cost: Decimal
     unit_cost: Decimal
+    unit_fee: Decimal = Decimal("0")
+
+
+class POExcessOut(BaseModel):
+    material_id: int
+    item_id: int
+    allowed: Decimal
+    excess: Decimal
+    value: Decimal
 
 
 class POOut(BaseModel):
@@ -559,10 +571,30 @@ class POOut(BaseModel):
     products: list[POProductOut]
     materials: list[POMaterialOut]
     receipts: list[POReceiptOut] = []
+    subcontractor_id: int | None = None
+    subcontractor_name: str | None = None
+    waste_allowed_pct: Decimal | None = None
+    fee_due: Decimal = Decimal("0")
+    excess_waste: list[POExcessOut] = []
 
 
 def _po_out(o, rev_ids: set[int]) -> POOut:
+    sub = getattr(o, "subcontractor_id", None)
+    sub_name = None
+    if sub:
+        from sqlalchemy.orm import object_session
+
+        from src.models.supplier import Supplier
+
+        s = object_session(o).get(Supplier, sub)
+        sub_name = s.name if s is not None else None
     return POOut(
+        subcontractor_id=sub, subcontractor_name=sub_name,
+        waste_allowed_pct=getattr(o, "waste_allowed_pct", None),
+        fee_due=sum((p.received_quantity * p.unit_fee for p in o.products), Decimal("0")),
+        excess_waste=[POExcessOut(**{k: r[k] for k in
+                                     ("material_id", "item_id", "allowed", "excess", "value")})
+                      for r in production_order_service.excess_waste(o)],
         id=o.id, document_number=o.document_number, production_date=o.production_date,
         branch_id=o.branch_id, external_document_number=o.external_document_number,
         paper_number=getattr(o, "paper_number", None),
@@ -577,7 +609,7 @@ def _po_out(o, rev_ids: set[int]) -> POOut:
             planned_quantity=p.planned_quantity, quantity=p.quantity,
             unit=p.unit, bom_id=p.bom_id, material_cost=p.material_cost,
             expense_amount=p.expense_amount, total_cost=p.total_cost, unit_cost=p.unit_cost,
-            received_quantity=p.received_quantity)
+            received_quantity=p.received_quantity, unit_fee=p.unit_fee)
             for p in o.products],
         receipts=[POReceiptOut(
             id=r.id, product_line_id=r.product_line_id, quantity=r.quantity,
@@ -599,6 +631,7 @@ def _po_products(body: POIn):
         "planned_quantity": p.planned_quantity,
         "warehouse_id": p.warehouse_id, "unit": p.unit, "bom_id": p.bom_id,
         "expense_amount": p.expense_amount,
+        "unit_fee": p.unit_fee,
         "materials": [{
             "item_id": m.item_id, "quantity": m.quantity,
             "planned_quantity": m.planned_quantity,
@@ -752,7 +785,8 @@ def create_production_order(
             external_document_number=body.external_document_number,
             paper_number=body.paper_number,
             statement1=body.statement1, notes=body.notes, reviewed=body.reviewed,
-            execute=body.execute, allow_negative=body.allow_negative)
+            execute=body.execute, allow_negative=body.allow_negative,
+            subcontractor_id=body.subcontractor_id, waste_allowed_pct=body.waste_allowed_pct)
     except (ProductionOrderError, ManufacturingError, StockError) as exc:
         raise _conflict(exc)
     db.commit()
@@ -776,7 +810,8 @@ def update_production_order(
             branch_id=_own_branch(current, body.branch_id),
             external_document_number=body.external_document_number,
             paper_number=body.paper_number,
-            statement1=body.statement1, notes=body.notes, reviewed=body.reviewed)
+            statement1=body.statement1, notes=body.notes, reviewed=body.reviewed,
+            subcontractor_id=body.subcontractor_id, waste_allowed_pct=body.waste_allowed_pct)
     except (ProductionOrderError, ManufacturingError, StockError) as exc:
         raise _conflict(exc)
     db.commit()
@@ -799,7 +834,8 @@ def edit_production_order(
             branch_id=_own_branch(current, body.branch_id),
             external_document_number=body.external_document_number,
             paper_number=body.paper_number,
-            statement1=body.statement1, notes=body.notes)
+            statement1=body.statement1, notes=body.notes,
+            subcontractor_id=body.subcontractor_id, waste_allowed_pct=body.waste_allowed_pct)
     except (ProductionOrderError, ManufacturingError, StockError) as exc:
         db.rollback()
         raise _conflict(exc)
