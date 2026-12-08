@@ -152,12 +152,14 @@ export default function RatioProduction() {
       setLines((p) => p.map((l) => {
         if (l.key !== key) return l;
         const kept = new Map(l.materials.map((m) => [m.item_id, m.warehouse_id]));
+        const keptWaste = new Map(l.materials.map((m) => [m.item_id, m.waste]));
         return {
           ...l, loading: false, bom_id: r.data.bom_id, noRecipe: !mats.length,
           materials: mats.map((m) => ({
             key: nextKey(), item_id: m.item_id, quantity: Number(m.quantity),
             warehouse_id: kept.get(m.item_id) ?? (external ? subWh : undefined)
               ?? m.warehouse_id ?? undefined,
+            waste: keptWaste.get(m.item_id) ?? null,
           })),
         };
       }));
@@ -199,7 +201,7 @@ export default function RatioProduction() {
     setSubcontractorId(o.subcontractor_id ?? undefined);
     setWastePct(o.waste_allowed_pct != null ? Number(o.waste_allowed_pct) : null);
     setSubWh(undefined);
-    setLines(o.products.map((p) => ({
+    const loaded: ProdLine[] = o.products.map((p) => ({
       key: nextKey(), product_id: p.item_id, quantity: Number(p.quantity),
       warehouse_id: p.warehouse_id ?? undefined, bom_id: p.bom_id ?? null,
       unit_fee: p.unit_fee != null ? Number(p.unit_fee) : null,
@@ -208,7 +210,9 @@ export default function RatioProduction() {
         warehouse_id: m.warehouse_id ?? undefined,
         waste: m.waste_quantity != null && Number(m.waste_quantity) ? Number(m.waste_quantity) : null,
       })),
-    })));
+    }));
+    setLines(loaded);
+    loaded.forEach((l) => plan(l.key, l.product_id, l.quantity));
     o.materials.forEach((m) => { if (m.warehouse_id) ensureStock(m.warehouse_id); });
     setViewId(null);
     setEntryOpen(true);
@@ -411,6 +415,7 @@ export default function RatioProduction() {
             <div style={{ fontWeight: 800, marginBottom: 8 }}>المنتجات</div>
             <Table size="small" pagination={false} rowKey="key" dataSource={lines}
               columns={[
+                { title: '#', width: 44, align: 'center' as const, render: (_: unknown, _l: ProdLine, i: number) => i + 1 },
                 { title: 'المنتج', width: '45%', render: (_: unknown, l: ProdLine) => (
                   <Select showSearch style={{ width: '100%' }} placeholder="اختر منتجاً له نسب إنتاج"
                     value={l.product_id} filterOption={searchFilter} filterSort={searchRank}
@@ -447,6 +452,7 @@ export default function RatioProduction() {
             <Table size="small" pagination={false} rowKey="key" dataSource={matRows}
               locale={{ emptyText: 'لا توجد خامات' }}
               columns={[
+                { title: '#', width: 44, align: 'center' as const, render: (_: unknown, _m: any, i: number) => i + 1 },
                 { title: 'المنتج', width: '22%', render: (_: unknown, m: any) => <span style={{ color: '#475569' }}>{itemOf(m.product_id)?.name}</span> },
                 { title: 'الخامة', width: '24%', render: (_: unknown, m: any) => <b>{itemOf(m.item_id)?.name ?? m.item_id}</b> },
                 { title: 'الكمية', width: 200, render: (_: unknown, m: any) => (

@@ -27,7 +27,7 @@ const SKIP_TOKENS = new Set([
   'lng', 'latitude', 'longitude', 'index', 'position', 'priority', 'factor', 'multiplier',
 ]);
 
-const SKIP_TITLE = /إجراء|كود|رقم|تاريخ|هاتف|موبايل|تليفون|نسبة|%|سعر|معدل|متوسط|سنة|شهر|الحالة|ترتيب|الحد |حد الطلب|تراكمي|الجاري|معامل/;
+const SKIP_TITLE = /^#$|^م$|إجراء|كود|رقم|تاريخ|هاتف|موبايل|تليفون|نسبة|%|سعر|معدل|متوسط|سنة|شهر|الحالة|ترتيب|الحد |حد الطلب|تراكمي|الجاري|معامل/;
 const BALANCE_TITLE = /رصيد/;
 const DATE_TITLE = /تاريخ/;
 
