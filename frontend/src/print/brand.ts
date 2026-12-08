@@ -1,6 +1,30 @@
 import { BRAND, LOGO_DATA_URI, logoSvg } from '../components/Logo';
 import { isSharing, sharePdf } from './share';
 import { applyDocPrintHtml, mountDocPrintPanel } from './docPrint';
+import cairoArabic from '@fontsource-variable/cairo/files/cairo-arabic-wght-normal.woff2?url';
+import cairoLatin from '@fontsource-variable/cairo/files/cairo-latin-wght-normal.woff2?url';
+
+const ARABIC_RANGE = 'U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,'
+  + 'U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC';
+const LATIN_RANGE = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,'
+  + 'U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD';
+
+function fontFaces(): string {
+  const abs = (u: string) => new URL(u, window.location.href).href;
+  const face = (url: string, range: string) => `@font-face { font-family: 'Cairo'; font-style: normal;
+  font-display: block; font-weight: 200 1000; src: url(${abs(url)}) format('woff2');
+  unicode-range: ${range}; }`;
+  return face(cairoArabic, ARABIC_RANGE) + face(cairoLatin, LATIN_RANGE);
+}
+
+const FONT_SAMPLE = 'ابيض لاكور 0123456789×';
+
+const PRINT_WHEN_READY = `<script>window.onload = function () {
+  var f = document.fonts, go = function () { setTimeout(function () { window.print(); }, 150); };
+  if (!f) { go(); return; }
+  Promise.all([f.load('400 14px Cairo', '${FONT_SAMPLE}'), f.load('700 14px Cairo', '${FONT_SAMPLE}')])
+    .then(function () { return f.ready; }).then(go, go);
+};</script>`;
 
 export interface DocMeta {
   title: string;
@@ -231,10 +255,9 @@ export function printDocument(meta: DocMeta, bodyHtml: string): void {
   const head = compact ? compactHead(meta) : letterhead(meta);
   const html = `<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
 <title>${meta.fileName ? meta.fileName.replace(/[\/:*?"<>|]/g, ' ').trim() : `${meta.title}${meta.number ? ` ${meta.number}` : ''}`}</title>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-<style>${printStyles}</style>${page}</head>
+<style>${fontFaces()}${printStyles}</style>${page}</head>
 <body class="${compact ? 'compact' : ''}"><div class="sheet">${head}${bodyHtml}${footer(meta.note, Boolean(meta.hide?.companyFooter))}</div>
-${isSharing() ? '' : '<script>window.onload = function () { window.print(); };</script>'}
+${isSharing() ? '' : PRINT_WHEN_READY}
 </body></html>`;
   if (isSharing()) {
     const label = `${meta.title}${meta.number ? ` ${meta.number}` : ''}`;

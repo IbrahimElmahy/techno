@@ -44,22 +44,71 @@ function waPhone(raw?: string | null): string {
   return d;
 }
 
+const fontData = new Map<string, Promise<string>>();
+
+function dataUrl(url: string): Promise<string> {
+  if (!fontData.has(url)) {
+    fontData.set(url, fetch(url).then((r) => r.blob()).then((blob) => new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    })));
+  }
+  return fontData.get(url)!;
+}
+
+async function inlineFonts(html: string): Promise<string> {
+  const urls = [...new Set([...html.matchAll(/url\(([^)]+\.woff2)\)/g)].map((m) => m[1]))];
+  let out = html;
+  for (const u of urls) {
+    try {
+      out = out.split(`url(${u})`).join(`url(${(await dataUrl(u)).replace(/^data:[^;]*;/, 'data:font/woff2;')})`);
+    } catch {
+    }
+  }
+  return out;
+}
+
+async function pageCanvas(doc: Document, scale: number): Promise<HTMLCanvasElement> {
+  const width = 794;
+  const height = Math.max(doc.documentElement.scrollHeight, doc.body.scrollHeight);
+  const xhtml = new XMLSerializer().serializeToString(doc.documentElement);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width * scale}" height="${height * scale}" `
+    + `viewBox="0 0 ${width} ${height}"><foreignObject x="0" y="0" width="${width}" height="${height}">`
+    + `${xhtml}</foreignObject></svg>`;
+  const img = new Image();
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  await img.decode();
+  await new Promise((r) => setTimeout(r, 200));
+  const canvas = document.createElement('canvas');
+  canvas.width = width * scale;
+  canvas.height = height * scale;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
 async function renderPdf(html: string, name: string): Promise<File> {
-  const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
-    import('html2canvas'), import('jspdf')]);
+  const { jsPDF } = await import('jspdf');
   const frame = document.createElement('iframe');
   frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;';
   document.body.appendChild(frame);
   try {
     const doc = frame.contentDocument!;
     doc.open();
-    doc.write(html);
+    doc.write(await inlineFonts(html));
     doc.close();
     await new Promise((r) => (doc.readyState === 'complete' ? r(null) : frame.addEventListener('load', r, { once: true })));
-    await (doc as any).fonts?.ready;
-    const canvas = await html2canvas(doc.body, {
-      scale: 2, backgroundColor: '#ffffff', useCORS: true, windowWidth: 794,
-    });
+    const fonts = (doc as any).fonts;
+    if (fonts) {
+      const sample = 'ابيض لاكور 0123456789×';
+      await Promise.all([fonts.load('400 14px Cairo', sample), fonts.load('700 14px Cairo', sample)]).catch(() => {});
+      await fonts.ready;
+    }
+    const canvas = await pageCanvas(doc, 2);
     const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
     const margin = 7;
     const width = 210 - margin * 2;
