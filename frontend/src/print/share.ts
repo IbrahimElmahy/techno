@@ -1,9 +1,10 @@
 import { Modal, message } from 'antd';
 
 let sharing = false;
+let downloading = false;
 
 export function isSharing(): boolean {
-  return sharing;
+  return sharing || downloading;
 }
 
 export async function shareVia(run?: () => unknown): Promise<void> {
@@ -14,6 +15,24 @@ export async function shareVia(run?: () => unknown): Promise<void> {
   } finally {
     sharing = false;
   }
+}
+
+export async function downloadPdfVia(run: () => unknown): Promise<void> {
+  downloading = true;
+  try {
+    await run();
+  } finally {
+    downloading = false;
+  }
+}
+
+function saveFile(file: File): void {
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
 function waPhone(raw?: string | null): string {
@@ -101,6 +120,7 @@ async function send(file: File, phone: string, text: string): Promise<void> {
 export async function sharePdf(
   html: string, name: string, text: string, phone?: string | null,
 ): Promise<void> {
+  const justDownload = downloading && !sharing;
   const hide = message.loading('جاري تجهيز الملف…', 0);
   let file: File;
   try {
@@ -111,5 +131,9 @@ export async function sharePdf(
     return;
   }
   hide();
+  if (justDownload) {
+    saveFile(file);
+    return;
+  }
   await send(file, waPhone(phone), text);
 }

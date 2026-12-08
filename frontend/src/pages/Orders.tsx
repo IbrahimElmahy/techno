@@ -10,7 +10,7 @@ import { Popconfirm } from '../components/noConfirm';
 import {
   DeleteOutlined, PlusOutlined, ReloadOutlined, ArrowLeftOutlined, FileAddOutlined,
   SaveOutlined, UndoOutlined, EditOutlined, SearchOutlined, ArrowRightOutlined,
-  PrinterOutlined, BankOutlined, CheckOutlined, FileTextOutlined, ClearOutlined, FileExcelOutlined,
+  PrinterOutlined, BankOutlined, CheckOutlined, FileTextOutlined, ClearOutlined, FileExcelOutlined, FilePdfOutlined,
 } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
 import { useNavigate } from 'react-router-dom';
@@ -37,6 +37,7 @@ import SummaryTile from '../components/saleDoc/SummaryTile';
 import DocumentAttachments from '../components/DocumentAttachments';
 import { printReport, type PrintColumn } from '../print/reportSheet';
 import { exportExcel } from '../utils/exportExcel';
+import { downloadPdfVia } from '../print/share';
 import PrintOptionsMenu from '../components/PrintOptionsMenu';
 import {
   DEFAULT_QUOTE_PRINT_OPTIONS, QUOTE_PRINT_LABELS, saveQuotePrintOptions, useQuotePrintOptions,
@@ -350,6 +351,9 @@ export default function Orders() {
       { key: 'excel', label: 'Excel', icon: <FileExcelOutlined />,
         disabled: typed === 0,
         onClick: () => exportOrder(draftAsOrder()) },
+      { key: 'pdf', label: 'PDF', icon: <FilePdfOutlined />,
+        disabled: typed === 0,
+        onClick: () => downloadPdfVia(() => printOrder(draftAsOrder())) },
       { key: 'accounts', label: 'حسابات', icon: <BankOutlined />, disabled: true },
       { key: 'reload', label: 'تحميل', icon: <ReloadOutlined />, onClick: load },
     ];
@@ -368,6 +372,7 @@ export default function Orders() {
       const net = lineNet(l) * ratio;
       return {
         no: i + 1,
+        code: items.find((x) => x.id === (l as any).item_id)?.code ?? '',
         item: l.item_name ?? `صنف #${(l as any).item_id ?? ''}`,
         unit: l.unit ?? 'الأساسية',
         quantity: q,
@@ -387,7 +392,7 @@ export default function Orders() {
     const round = (v: number) => (op.decimals ? Math.round(v * 100) / 100 : Math.round(v));
     type XRow = Record<string, string | number | null>;
     const rows: XRow[] = lines.map((l) => ({
-      no: l.no, item: l.item, unit: l.unit, quantity: l.quantity,
+      no: l.no, code: l.code, item: l.item, unit: l.unit, quantity: l.quantity,
       price: round(l.price), gross: round(l.gross), pct: l.pct > 0.005 ? l.pct : null, net: round(l.net),
     }));
     rows.push({});
@@ -402,6 +407,7 @@ export default function Orders() {
     const name = `${o.kind === 'sale' ? 'عرض أسعار' : 'تسعيرة شراء'} ${o.document_number || ''}`.trim();
     exportExcel(name, [
       { title: 'م', value: 'no' },
+      ...pick(op.codeColumn, 'الكود', 'code'),
       ...pick(op.itemColumn, 'اسم الصنف', 'item'),
       ...pick(op.unitColumn, 'الوحدة', 'unit'),
       ...pick(op.quantityColumn, 'الكمية', 'quantity'),
@@ -420,6 +426,7 @@ export default function Orders() {
     const { lines } = quoteNumbers(o);
     const rows = lines.map((l) => ({
       no: l.no,
+      code: l.code,
       item: l.item,
       unit: l.unit,
       quantity: qty(l.quantity),
@@ -432,6 +439,7 @@ export default function Orders() {
     const pick = (on: boolean, col: PrintColumn<Row>) => (on ? [col] : []);
     const columns: PrintColumn<Row>[] = [
       { title: '#', value: 'no', center: true },
+      ...pick(op.codeColumn, { title: 'الكود', value: 'code', center: true }),
       ...pick(op.itemColumn, { title: 'اسم الصنف', value: 'item', center: true }),
       ...pick(op.unitColumn, { title: 'الوحدة', value: 'unit', center: true }),
       ...pick(op.quantityColumn, { title: 'الكمية', value: 'quantity', numeric: true, center: true }),
@@ -855,6 +863,8 @@ export default function Orders() {
                 onClick={() => printOrder(detail)}>طباعة</Button>
               <Button icon={<FileExcelOutlined />}
                 onClick={() => exportOrder(detail)}>Excel</Button>
+              <Button icon={<FilePdfOutlined />}
+                onClick={() => downloadPdfVia(() => printOrder(detail))}>PDF</Button>
               <DocumentHistoryButton entityType="sales_order" entityId={detail.id}
                 documentNumber={detail.document_number} />
               {detail.status === 'open' && detail.kind === 'sale' && (
