@@ -409,6 +409,7 @@ _ADDED_COLUMNS: list[tuple[str, str, str]] = [
     ("fleet_setting", "petrol_price", "DECIMAL(18,2)"),
     ("sales_setting", "print_options", "VARCHAR(2000)"),
     ("sales_setting", "quote_print_options", "VARCHAR(2000)"),
+    ("sales_setting", "doc_print_options", "TEXT"),
     ("user", "session_client", "VARCHAR(16)"),
     ("user", "session_started_at", "TIMESTAMP"),
     ("user", "supervisor_id", "BIGINT"),

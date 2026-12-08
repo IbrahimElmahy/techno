@@ -89,6 +89,39 @@ def get_print_options(
     return PrintOptionsBody(options=json.loads(raw) if raw else None)
 
 
+class DocPrintOptionsBody(BaseModel):
+    options: dict[str, list[str]] = {}
+
+
+@router.get("/doc-print-options", response_model=DocPrintOptionsBody)
+def get_doc_print_options(
+    _: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> DocPrintOptionsBody:
+    s = db.scalar(select(SalesSetting))
+    raw = s.doc_print_options if s is not None else None
+    return DocPrintOptionsBody(options=json.loads(raw) if raw else {})
+
+
+@router.put("/doc-print-options/{key}", response_model=DocPrintOptionsBody)
+def update_doc_print_options(
+    key: str,
+    hidden: list[str],
+    current: CurrentUser = Depends(require_capability(CAP_SETTINGS_WRITE)),
+    db: Session = Depends(get_db),
+) -> DocPrintOptionsBody:
+    s = _get_or_create(db)
+    opts = json.loads(s.doc_print_options) if s.doc_print_options else {}
+    if hidden:
+        opts[key[:120]] = [h[:200] for h in hidden[:300]]
+    else:
+        opts.pop(key, None)
+    s.doc_print_options = json.dumps(opts, ensure_ascii=False)
+    s.updated_by = current.id
+    db.commit()
+    return DocPrintOptionsBody(options=opts)
+
+
 @router.put("/print-options", response_model=PrintOptionsBody)
 def update_print_options(
     body: PrintOptionsBody,

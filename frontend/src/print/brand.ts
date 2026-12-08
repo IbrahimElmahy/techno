@@ -1,8 +1,10 @@
 import { BRAND, LOGO_DATA_URI, logoSvg } from '../components/Logo';
 import { isSharing, sharePdf } from './share';
+import { applyDocPrintHtml, mountDocPrintPanel } from './docPrint';
 
 export interface DocMeta {
   title: string;
+  printKey?: string;
   number?: string;
   fileName?: string;
   date?: string;
@@ -31,6 +33,7 @@ export const PRINT_COLORS = {
 const P = PRINT_COLORS;
 
 export const printStyles = `
+  .pp-h { display: none !important; }
   @page { size: A4; margin: 12mm; }
   @media print {
     thead { display: table-header-group; }
@@ -222,6 +225,7 @@ export function latinDigits(text: string): string {
 }
 
 export function printDocument(meta: DocMeta, bodyHtml: string): void {
+  const key = meta.printKey || meta.title.replace(/[\d٠-٩]+/g, '').replace(/\s+/g, ' ').trim();
   const compact = meta.compact ?? true;
   const page = compact ? '<style>@page { size: A4; margin: 7mm; }</style>' : '';
   const head = compact ? compactHead(meta) : letterhead(meta);
@@ -235,11 +239,12 @@ ${isSharing() ? '' : '<script>window.onload = function () { window.print(); };</
   if (isSharing()) {
     const label = `${meta.title}${meta.number ? ` ${meta.number}` : ''}`;
     const phone = (meta.meta || []).find(([k]) => k === 'الهاتف')?.[1];
-    void sharePdf(latinDigits(html), meta.number || meta.fileName || meta.title, label, phone);
+    void sharePdf(applyDocPrintHtml(latinDigits(html), key), meta.number || meta.fileName || meta.title, label, phone);
     return;
   }
   const win = window.open('', '_blank', 'width=1000,height=1000');
   if (!win) return;
   win.document.write(latinDigits(html));
   win.document.close();
+  mountDocPrintPanel(win, key);
 }

@@ -16,6 +16,7 @@ import { expenseAccountOptions, defaultTreasuryId } from '../components/VoucherF
 import { searchFilter, searchRank } from '../utils/arabicSort';
 import { money } from '../utils/money';
 import { PAGE_SIZE } from '../utils/pagination';
+import { mountDocPrintPanel } from '../print/docPrint';
 
 interface BillLine {
   id?: number;
@@ -69,6 +70,7 @@ th{background:#f2f2f2}.n{text-align:left;white-space:nowrap}.tot td{font-weight:
 ${b.notes ? `<p>ملاحظات: ${escapeHtml(b.notes)}</p>` : ''}
 <script>window.onload=()=>window.print()</script></body></html>`);
   w.document.close();
+  mountDocPrintPanel(w, 'فاتورة مصروف');
 }
 
 export default function ExpenseBills() {

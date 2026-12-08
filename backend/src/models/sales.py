@@ -4,7 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
-    BigInteger, Boolean, Date, DateTime, Enum, ForeignKey, Integer, String, func,
+    BigInteger, Boolean, Date, DateTime, Enum, ForeignKey, Integer, String, Text, func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -177,6 +177,7 @@ class SalesSetting(Base):
     purchase_white_discount_pct: Mapped[object] = mapped_column(PCT, default=34.5, nullable=False)
     print_options: Mapped[str | None] = mapped_column(String(2000), nullable=True)
     quote_print_options: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    doc_print_options: Mapped[str | None] = mapped_column(Text, nullable=True)
     updated_by: Mapped[int | None] = mapped_column(ForeignKey("user.id"), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), nullable=False

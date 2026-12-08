@@ -160,6 +160,7 @@ export default function FleetVehicle() {
     if (!v) return;
     printReport({
       title: `بطاقة السيارة ${v.code} — ${TAB_LABELS[tab]}`,
+      printKey: `بطاقة السيارة — ${TAB_LABELS[tab]}`,
       meta: [['السيارة', [v.code, v.kind, v.model, v.plate_number].filter(Boolean).join(' — ')],
         ['السائق الحالي', v.driver_name || '-'], ['العداد', km(v.odometer)],
         ['الحالة', labelOf(VEHICLE_STATUS, v.status)]],

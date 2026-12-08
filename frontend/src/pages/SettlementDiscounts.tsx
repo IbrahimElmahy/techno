@@ -15,6 +15,7 @@ import { useAuth } from '../components/AuthProvider';
 import { searchFilter, searchRank } from '../utils/arabicSort';
 import { money } from '../utils/money';
 import { PAGE_SIZE } from '../utils/pagination';
+import { mountDocPrintPanel } from '../print/docPrint';
 
 type Kind = 'allowed' | 'earned';
 
@@ -58,6 +59,7 @@ th{background:#f2f2f2;width:30%}</style></head><body>
 </tbody></table>
 <script>window.onload=()=>window.print()</script></body></html>`);
   w.document.close();
+  mountDocPrintPanel(w, TITLE[d.kind]);
 }
 
 export default function SettlementDiscounts() {

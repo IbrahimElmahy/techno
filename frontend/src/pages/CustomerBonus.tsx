@@ -314,6 +314,7 @@ export default function CustomerBonus() {
     printReport<Line>(
       {
         title: `كشف بونص ${p.customer_name}`,
+        printKey: 'كشف بونص',
         meta: [
           ['من تاريخ', p.start_date],
           ['نسبة البولي', pct(p.poly_pct)],

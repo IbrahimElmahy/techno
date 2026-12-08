@@ -411,7 +411,7 @@ const IncomeSheet: React.FC = () => {
       const head = `<tr><th>البند</th>${multiColumns.map((c) => `<th style="text-align:left">${esc(c.label)}</th>`).join('')}</tr>`;
       const span = `${multiColumns[multiColumns.length - 1].label} — ${multiColumns[0].label}`;
       printDocument({
-        title: `قائمة الدخل المقارنة لفرع ${branchName}`, date: span,
+        title: `قائمة الدخل المقارنة لفرع ${branchName}`, printKey: 'قائمة الدخل المقارنة', date: span,
         fileName: `قائمة الدخل المقارنة ${branchName} ${span}`,
       }, `<table class="items"${multiColumns.length > 6 ? ' style="font-size:10px"' : ''}><thead>${head}</thead><tbody>${lines.join('')}</tbody></table>`);
       return;
@@ -459,7 +459,7 @@ const IncomeSheet: React.FC = () => {
       tr(`الإجمالي × ${mm.coupon_cost}`, mm.amount, { bold: true }),
     ].join('');
     printDocument({
-      title: `قائمة الدخل لفرع ${branchName}`, date: periodLabel,
+      title: `قائمة الدخل لفرع ${branchName}`, printKey: 'قائمة الدخل', date: periodLabel,
       fileName: `قائمة الدخل ${branchName} ${data.date_to}`,
     }, table('القائمة', main) + table('المبيعات بالفئة', sales)
       + table('قائمة التكاليف الصناعية (تكلفة المبيعات)', cost)
