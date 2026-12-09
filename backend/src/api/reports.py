@@ -7,7 +7,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from sqlalchemy import Date, cast, func, select, text
+from sqlalchemy import Date, bindparam, cast, func, select, text
 from sqlalchemy.orm import Session
 
 from src.auth.dependencies import CurrentUser, require_capability
@@ -74,11 +74,31 @@ _ACTIVE_SQL = {
 }
 
 
+_FAMILY_SQL = {
+    "customers": """
+        select customer_id from sales_invoice
+         where coalesce(invoice_date, created_at::date) between :f and :t and family in :fam
+        union select customer_id from sales_return
+         where coalesce(return_date, created_at::date) between :f and :t and family in :fam""",
+    "reps": """
+        select rep_id from sales_invoice
+         where coalesce(invoice_date, created_at::date) between :f and :t and family in :fam
+        union select rep_id from sales_return
+         where coalesce(return_date, created_at::date) between :f and :t and family in :fam""",
+    "items": """
+        select l.item_id from sales_invoice_line l join sales_invoice d on d.id = l.invoice_id
+         where coalesce(d.invoice_date, d.created_at::date) between :f and :t and d.family in :fam
+        union select l.item_id from sales_return_line l join sales_return d on d.id = l.return_id
+         where coalesce(d.return_date, d.created_at::date) between :f and :t and d.family in :fam""",
+}
+
+
 @router.get("/active-ids")
 def active_ids(
     date_from: date | None = Query(default=None),
     date_to: date | None = Query(default=None),
     kinds: str | None = Query(default=None),
+    family: str | None = Query(default=None),
     current: CurrentUser = Depends(require_capability(CAP_SALES_READ)),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -87,8 +107,16 @@ def active_ids(
     if date_from is None and date_to is None:
         return {k: None for k in chosen}
     params = {"f": date_from or date(1900, 1, 1), "t": date_to or date(2999, 12, 31)}
-    return {k: sorted(x for (x,) in db.execute(text(q), params) if x is not None)
-            for k, q in chosen.items()}
+    fam = [x.strip() for x in (family or "").split(",") if x.strip()]
+    out = {}
+    for k, q in chosen.items():
+        if fam and k in _FAMILY_SQL:
+            stmt = text(_FAMILY_SQL[k]).bindparams(bindparam("fam", expanding=True))
+            rows = db.execute(stmt, {**params, "fam": fam})
+        else:
+            rows = db.execute(text(q), params)
+        out[k] = sorted({x for (x,) in rows if x is not None})
+    return out
 
 
 @router.get("/production")

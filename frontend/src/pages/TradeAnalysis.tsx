@@ -381,7 +381,7 @@ export default function TradeAnalysis({ side: fixedSide }: { side?: Side }) {
   usePrune(f, setF, 'warehouse_id', warehouseList);
   usePrune(f, setF, 'item_id', itemList);
   usePrune(f, setF, 'party_id', partyList);
-  const activeOf = useActiveIds(range);
+  const activeOf = useActiveIds(range, undefined, side === 'sales' ? picked(f, 'family') : undefined);
 
   return (
     <ListPage
