@@ -690,7 +690,7 @@ export default function Customers() {
   ];
 
   const tableCols = useTableColumns('customers', columns, {
-    export: { name: 'العملاء', rows: customers },
+    export: { name: 'العملاء', rows: customers, fetchRows: fetchAllCustomers },
   });
 
   const territoryColumn = {

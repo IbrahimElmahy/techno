@@ -285,7 +285,7 @@ export default function ExpenseBills() {
             {kind === 'account' ? (
               <Form.Item name="creditor_account_id" label="الحساب الدائن"
                 rules={[{ required: true, message: 'اختر الحساب الدائن' }]}>
-                <Select showSearch style={{ width: 300 }} placeholder="مثل: أجور مستحقة"
+                <Select showSearch style={{ width: 300 }} placeholder="مثل: كهرباء مستحقة"
                   options={liabilityOptions} filterOption={searchFilter} filterSort={searchRank} />
               </Form.Item>
             ) : (

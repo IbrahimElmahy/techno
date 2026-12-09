@@ -53,14 +53,20 @@ function tableIdOf(cols: any): string | null {
   return `${scopeKey()}#${keys.join(',').slice(0, 240)}`;
 }
 
+const liveFilters = new Map<string, Filters>();
+
 function loadState(id: string | null): TableState {
   if (!id) return {};
-  try { return JSON.parse(localStorage.getItem(`tbl:${id}`) || '{}') || {}; } catch { return {}; }
+  let st: TableState = {};
+  try { st = JSON.parse(localStorage.getItem(`tbl:${id}`) || '{}') || {}; } catch { st = {}; }
+  return { ...st, filters: liveFilters.get(id) ?? null };
 }
 
 function saveState(id: string | null, st: TableState) {
   if (!id) return;
-  try { localStorage.setItem(`tbl:${id}`, JSON.stringify(st)); } catch { /* ignore */ }
+  liveFilters.set(id, st.filters ?? null);
+  const { filters: _f, ...rest } = st;
+  try { localStorage.setItem(`tbl:${id}`, JSON.stringify(rest)); } catch { /* ignore */ }
 }
 
 function withControlled(cols: any[] | undefined, filters: Filters, sorter: Sorter): any[] | undefined {

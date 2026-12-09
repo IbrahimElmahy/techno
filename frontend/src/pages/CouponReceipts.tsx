@@ -634,7 +634,7 @@ export default function CouponReceipts() {
   ];
 
   const listCols = useTableColumns('coupon-receipts', listColumns, {
-    export: { name: 'سجل الاستلامات', rows: receipts },
+    export: { name: 'سجل الاستلامات', rows: receipts, fetchRows: fetchAllReceipts },
   });
 
   const [tabRaw, setTab] = useQueryTab('receive');

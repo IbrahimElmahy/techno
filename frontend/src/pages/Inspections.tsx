@@ -629,6 +629,7 @@ const Inspections: React.FC<{ fixedKind?: 'technician' | 'regular' }> = ({ fixed
           <ExportExcelButton
             name={isVisits ? 'الزيارات العادية' : 'المعاينات'}
             rows={rows}
+            fetchRows={fetchAllRows}
             tableColumns={tableCols.columns}
             style={{ marginInlineStart: 0 }}
           />

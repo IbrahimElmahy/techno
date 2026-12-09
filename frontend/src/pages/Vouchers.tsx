@@ -906,7 +906,7 @@ const Vouchers: React.FC = () => {
         <ShareButton run={printStatement} />
       </>)}
       {tab === 'log' && (<>
-        <ExportExcelButton name="سجل السندات" rows={shownVouchers}
+        <ExportExcelButton name="سجل السندات" rows={shownVouchers} fetchRows={fetchAllVouchers}
           tableColumns={voucherCols.columns} style={{ marginInlineStart: 0 }} />
         {voucherCols.control}
       </>)}

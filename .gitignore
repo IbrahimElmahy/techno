@@ -72,3 +72,4 @@ backend/uploads/
 frontend/dist-staging/
 # صلاحيات Claude المحلية — بتخص الجهاز ده ومفاتيحه (`techno-prod`)، مش المشروع.
 .claude/settings.local.json
+deploy/dev/test-account.local.txt

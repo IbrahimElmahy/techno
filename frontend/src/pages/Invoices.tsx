@@ -2673,6 +2673,7 @@ function couponsTotal(inv: any): number {
             <ExportExcelButton
               name={docKindFilter === 'bonus' ? 'فواتير البونص' : 'سجل الفواتير والمرتجعات'}
               rows={unifiedRecords}
+              fetchRows={fetchAllInvoices}
               tableColumns={tableColumns}
               style={{ marginInlineStart: 0 }}
             />
