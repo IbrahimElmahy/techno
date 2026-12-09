@@ -199,6 +199,7 @@ function autoFilter(c: any, rows: any[]): any {
     return {
       ...c,
       filters: hit,
+      __auto: true,
       onFilter: (value: any, row: any) => {
         const v = get(row);
         return (v === null || v === undefined || v === '' ? '' : String(v)) === value;
@@ -239,12 +240,47 @@ function computeAutoFilter(c: any, rows: any[], get: (r: any) => any): any {
   return {
     ...c,
     filters,
+    __auto: true,
     onFilter: (value: any, row: any) => {
       const v = get(row);
       const key = v === null || v === undefined || v === '' ? '' : String(v);
       return key === value;
     },
   };
+}
+
+function withCascade(cols: any[] | undefined, rows: any[]): any[] | undefined {
+  if (!Array.isArray(cols) || !rows.length) return cols;
+  const leaves = leavesOf(cols) as any[];
+  const act = leaves.filter((c) => typeof c.onFilter === 'function'
+    && Array.isArray(c.filteredValue) && c.filteredValue.length);
+  if (!act.length) return cols;
+  const misses = rows.map((r) => {
+    let miss: any = null;
+    let n = 0;
+    for (const c of act) {
+      let ok = true;
+      try { ok = c.filteredValue.some((v: any) => c.onFilter(v, r)); } catch { ok = true; }
+      if (!ok) { n += 1; miss = c; if (n > 1) break; }
+    }
+    return n === 0 ? null : n === 1 ? miss : false;
+  });
+  const map = (list: any[]): any[] => list.map((c) => {
+    if (!c || typeof c !== 'object') return c;
+    if (Array.isArray(c.children) && c.children.length) return { ...c, children: map(c.children) };
+    if (!c.__auto || !Array.isArray(c.filters)) return c;
+    const keep = new Set<string>();
+    rows.forEach((r, i) => {
+      const m = misses[i];
+      if (m !== null && m !== c) return;
+      const v = valueOf(r, c.dataIndex);
+      keep.add(v === null || v === undefined || v === '' ? '' : String(v));
+    });
+    (c.filteredValue || []).forEach((v: any) => keep.add(String(v)));
+    const filters = c.filters.filter((o: any) => keep.has(String(o.value)));
+    return filters.length === c.filters.length ? c : { ...c, filters };
+  });
+  return map(cols);
 }
 
 function withStoredWidths(cols: any[] | undefined): any[] | undefined {
@@ -315,7 +351,7 @@ function withDefaults(
   const cols = withStoredWidths(withFilters(props.columns, rowsForFilters, onOpen));
   if (cols !== props.columns) next = { ...next, columns: cols };
   if (!nested && extra) {
-    next = { ...next, columns: extra.decorate(withControlled(next.columns, filters, extra.sorter)) };
+    next = { ...next, columns: extra.decorate(withCascade(withControlled(next.columns, filters, extra.sorter), rowsForFilters)) };
     if (next.pagination && typeof next.pagination === 'object' && next.pagination.pageSize === undefined
         && extra.pageSize) {
       next = { ...next, pagination: { ...next.pagination, defaultPageSize: extra.pageSize } };
