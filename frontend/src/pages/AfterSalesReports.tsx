@@ -176,14 +176,6 @@ export default function AfterSalesReports() {
     export: { name: 'زيارات المناديب', rows: repFilter.filtered },
   });
 
-  const totals = useMemo(() => ({
-    returnedByPlumbers: plumbers.reduce((s, r) => s + r.received, 0),
-    issued: distributors.reduce((s, r) => s + r.issued, 0),
-    outstanding: distributors.reduce((s, r) => s + r.outstanding, 0),
-    visits: reps.reduce((s, r) => s + r.visits, 0),
-    points: reps.reduce((s, r) => s + Number(r.points || 0), 0),
-  }), [plumbers, distributors, reps]);
-
   const canSeeStats = useCanSeeStats();
 
   const searchRef = useRef<any>(null);
@@ -191,28 +183,33 @@ export default function AfterSalesReports() {
 
   const lifecycle = useCouponLifecycle(range, activeTab === 'lifecycle');
 
+  const [shown, setShown] = useState<any[] | null>(null);
+  const sum = (list: any[], k: string) => list.reduce((s, r) => s + Number(r[k] || 0), 0);
+  const base = (filter: any) => (shown ?? filter.filtered) as any[];
+
   type TabKey = 'plumbers' | 'distributors' | 'technicians' | 'reps' | 'lifecycle';
   const tabs: Record<Exclude<TabKey, 'lifecycle'>, {
     label: string; rows: any[]; filter: any; cols: any; stats: [string, string, string?][];
   }> = {
     plumbers: {
       label: 'كوبونات السباكين', rows: plumbers, filter: plumberFilter, cols: plumberCols,
-      stats: [['المُعاد من السباكين', num(totals.returnedByPlumbers)]],
+      stats: [['المُعاد من السباكين', num(sum(base(plumberFilter), 'received'))]],
     },
     distributors: {
       label: 'كوبونات الموزعين', rows: distributors, filter: distFilter, cols: distCols,
       stats: [
-        ['المصروف للموزعين', num(totals.issued)],
-        ['المتبقي لدى الموزعين', num(totals.outstanding), totals.outstanding > 0 ? 'is-neg' : 'is-pos'],
+        ['المصروف للموزعين', num(sum(base(distFilter), 'issued'))],
+        ['المتبقي لدى الموزعين', num(sum(base(distFilter), 'outstanding')),
+          sum(base(distFilter), 'outstanding') > 0 ? 'is-neg' : 'is-pos'],
       ],
     },
     technicians: {
       label: 'الزيارات بنقاط الفني', rows: techs, filter: techFilter, cols: techCols,
-      stats: [['معاينات', num(totals.visits)], ['نقاط المعاينات', pts(totals.points)]],
+      stats: [['معاينات', num(sum(base(techFilter), 'visits'))], ['نقاط المعاينات', pts(sum(base(techFilter), 'points'))]],
     },
     reps: {
       label: 'زيارات المناديب', rows: reps, filter: repFilter, cols: repCols,
-      stats: [['معاينات', num(totals.visits)], ['نقاط المعاينات', pts(totals.points)]],
+      stats: [['معاينات', num(sum(base(repFilter), 'visits'))], ['نقاط المعاينات', pts(sum(base(repFilter), 'points'))]],
     },
   };
   const tabKeys = [...(Object.keys(tabs) as TabKey[]), 'lifecycle' as TabKey];
@@ -223,8 +220,8 @@ export default function AfterSalesReports() {
   const footer = (
     <span className="sl-foot">
       <span>العدد: <b>{num(cur.rows.length)}</b></span>
-      {cur.filter.filtered.length !== cur.rows.length && (
-        <span>المعروض: <b>{num(cur.filter.filtered.length)}</b></span>
+      {base(cur.filter).length !== cur.rows.length && (
+        <span>المعروض: <b>{num(base(cur.filter).length)}</b></span>
       )}
       {canSeeStats && cur.stats.map(([label, value, cls]) => (
         <span key={label}>{label}: <b className={cls}>{value}</b></span>
@@ -265,6 +262,7 @@ export default function AfterSalesReports() {
         className="sl-table"
         rowKey={(r: any) => String(r.customer_id ?? r.rep_user_id ?? r.name)}
         size="small" loading={loading} dataSource={cur.filter.filtered}
+        {...({ onShownRows: setShown } as {})}
         columns={cur.cols.columns} tableLayout="fixed"
         pagination={{
           defaultPageSize: PAGE_SIZE, showSizeChanger: true, locale: { items_per_page: '' },

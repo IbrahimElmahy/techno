@@ -389,7 +389,7 @@ if (typeof T.render === 'function') {
       return () => window.removeEventListener(WIDTHS_EVENT, bump);
     }, []);
     const loading = React.useRef(false);
-    const { fetchAllRows, partialRows, ...props } = rawProps;
+    const { fetchAllRows, partialRows, onShownRows, ...props } = rawProps;
     const shown = Array.isArray(props.dataSource) ? props.dataSource.length : 0;
     const partial = typeof fetchAllRows === 'function' && !nested
       && typeof props.pagination === 'object' && props.pagination
@@ -466,9 +466,25 @@ if (typeof T.render === 'function') {
         return [...visible, gear];
       },
     };
+    const finalProps = withDefaults(effective, nested, filters, setFilters, partial ? (full ?? null) : null, onOpen, extra);
+    let visibleRows: any[] | null = null;
+    if (typeof onShownRows === 'function' && Array.isArray(finalProps.dataSource)) {
+      const rows = filteredRows(finalProps, leavesOf(finalProps.columns), filters);
+      visibleRows = rows.length === finalProps.dataSource.length ? null : rows;
+    }
+    const shownRef = React.useRef<any[] | null | undefined>(undefined);
+    React.useEffect(() => {
+      if (typeof onShownRows !== 'function') return;
+      const prev = shownRef.current;
+      const same = prev === visibleRows || (!!prev && !!visibleRows && prev.length === visibleRows.length
+        && prev.every((r, i) => r === visibleRows![i]));
+      if (same) return;
+      shownRef.current = visibleRows;
+      onShownRows(visibleRows);
+    });
     return (
       <InsideTable.Provider value>
-        {original(withDefaults(effective, nested, filters, setFilters, partial ? (full ?? null) : null, onOpen, extra), ref)}
+        {original(finalProps, ref)}
       </InsideTable.Provider>
     );
   };

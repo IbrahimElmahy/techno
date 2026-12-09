@@ -365,14 +365,25 @@ export default function OpsReports() {
   });
 
   const canSeeStats = useCanSeeStats();
-  const footer = totals && canSeeStats ? (
+  const [shown, setShown] = useState<any[] | null>(null);
+  const shownTotals = shown ? (() => {
+    const counted = shown.filter((r) => r.counts !== false);
+    return {
+      ...(totals || {}),
+      rows: shown.length,
+      excluded: shown.length - counted.length,
+      quantity: String(counted.reduce((s2, r) => s2 + Number(r.quantity || 0), 0)),
+      amount: String(counted.reduce((s2, r) => s2 + Number(r.amount || 0), 0)),
+    } as Totals;
+  })() : totals;
+  const footer = shownTotals && canSeeStats ? (
     <span className="sl-foot">
       <span>
-        عدد السطور: <b>{totals.rows.toLocaleString(numeralsLocale())}</b>
-        {totals.excluded ? <span style={{ color: '#d48806' }}> ({totals.excluded} ملغي)</span> : null}
+        عدد السطور: <b>{shownTotals.rows.toLocaleString(numeralsLocale())}</b>
+        {shownTotals.excluded ? <span style={{ color: '#d48806' }}> ({shownTotals.excluded} ملغي)</span> : null}
       </span>
-      <span>{points ? 'إجمالي النقاط' : 'العدد'}: <b>{num(totals.quantity)}</b></span>
-      <span>إجمالي المبلغ: <b>{money(totals.amount)}</b></span>
+      <span>{points ? 'إجمالي النقاط' : 'العدد'}: <b>{num(shownTotals.quantity)}</b></span>
+      <span>إجمالي المبلغ: <b>{money(shownTotals.amount)}</b></span>
     </span>
   ) : null;
 
@@ -479,6 +490,7 @@ export default function OpsReports() {
         className="sl-table"
         rowKey={rowKeyOf}
         size="small" loading={loading} dataSource={rows} columns={tableCols.columns}
+        {...({ onShownRows: setShown } as {})}
         rowClassName={(r: any) => [
           r.counts === false ? 'row-muted' : '', kb.rowClassName(r),
         ].filter(Boolean).join(' ')}
