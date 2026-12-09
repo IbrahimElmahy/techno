@@ -84,6 +84,30 @@ const fmt = (kind: string, v: any) => {
   return Number(v).toLocaleString(numeralsLocale());
 };
 
+const shownTotals = (list: Row[], base: Row | null): Row => {
+  const add = (k: string) => list.reduce((s, r) => s + Number(r[k] || 0), 0);
+  const distinct = (k: string, fallback: string, only?: (r: Row) => boolean) => {
+    const pick = only ? list.filter(only) : list;
+    return list.some((r) => r[k] != null)
+      ? new Set(pick.map((r) => `${r.document_kind ?? ''}:${r[k]}`).filter((v) => !v.endsWith(':null') && !v.endsWith(':undefined'))).size
+      : add(fallback);
+  };
+  const o: Row = { ...(base || {}) };
+  ['sold_qty', 'returned_qty', 'qty', 'gross', 'sales_value', 'returns_value', 'net_value', 'cost', 'profit', 'missing_cost']
+    .forEach((k) => { o[k] = add(k); });
+  o.discount = o.gross - o.sales_value;
+  o.discount_pct = o.gross ? Math.round((o.discount / o.gross) * 10000) / 100 : 0;
+  o.returns_pct = o.sales_value ? Math.round((o.returns_value / o.sales_value) * 10000) / 100 : 0;
+  o.avg_price = o.qty ? o.net_value / o.qty : 0;
+  const costed = o.profit + o.cost;
+  o.margin_pct = costed ? Math.round((o.profit / costed) * 10000) / 100 : 0;
+  o.docs = distinct('document_id', 'docs', (r) => r.document_kind !== 'مردود');
+  o.return_docs = distinct('document_id', 'return_docs', (r) => r.document_kind === 'مردود');
+  o.parties = list.some((r) => r.party_id != null) ? new Set(list.map((r) => r.party_id)).size : add('parties');
+  o.items = list.some((r) => r.item_id != null) ? new Set(list.map((r) => r.item_id)).size : add('items');
+  return o;
+};
+
 const DOC_OF: Record<Side, Record<string, DocKind>> = {
   sales: { 'بيع': 'invoice', 'مردود': 'return' },
   purchases: { 'بيع': 'purchase', 'مردود': 'purchase_return' },
@@ -115,7 +139,9 @@ export default function TradeAnalysis({ side: fixedSide }: { side?: Side }) {
   const [order, setOrder] = usePersistentState<'asc' | 'desc'>('ta:order', 'asc');
 
   const [rows, setRows] = useState<Row[]>([]);
-  const [totals, setTotals] = useState<Row | null>(null);
+  const [serverTotals, setTotals] = useState<Row | null>(null);
+  const [shown, setShown] = useState<Row[] | null>(null);
+  const totals = useMemo(() => (shown ? shownTotals(shown, serverTotals) : serverTotals), [shown, serverTotals]);
   const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -191,6 +217,7 @@ export default function TradeAnalysis({ side: fixedSide }: { side?: Side }) {
   const periodDim = effectiveDims.find((d) => PERIODS.includes(d as Period));
   const pivot = layout === 'pivot' && !!periodDim;
   const grouped = !pivot && effectiveDims[0] === 'item_kind' && effectiveDims.length > 1;
+  useEffect(() => { if (pivot || grouped) setShown(null); }, [pivot, grouped]);
 
   const dimColumns = (list: Dim[]): any[] => list.flatMap((d): any[] => {
     if (d === 'document') {
@@ -308,7 +335,7 @@ export default function TradeAnalysis({ side: fixedSide }: { side?: Side }) {
     const meta: [string, string][] = [
       ['الفترة', range ? `${range[0].format('YYYY-MM-DD')} — ${range[1].format('YYYY-MM-DD')}` : 'كل الفترات'],
     ];
-    printReport({ title, meta }, pc, pivot ? pivotRows : rows, totals ? [
+    printReport({ title, meta }, pc, pivot ? pivotRows : (shown ?? rows), totals ? [
       { label: 'الصافي', value: money(totals.net_value) },
       ...(side === 'sales' ? [{ label: 'الربح', value: money(totals.profit) }] : []),
     ] : []);
@@ -466,12 +493,13 @@ export default function TradeAnalysis({ side: fixedSide }: { side?: Side }) {
       <Table<Row>
         key={grouped ? `g-${rows.length}-${loading}` : 'flat'}
         className="sl-table" size="small" loading={loading}
-        rowKey={(r: Row) => (pivot || r.__group ? r.__key : effectiveDims.map((d) => String(r[`${d}_id`] ?? r[d] ?? '')).join('|') || 'all')}
+        rowKey={(r: Row) => (pivot || r.__group ? r.__key : [...effectiveDims.map((d) => String(r[`${d}_id`] ?? r[d] ?? '')), r.document_kind ?? ''].join('|') || 'all')}
         dataSource={pivot ? pivotRows : groupedRows} columns={cols.columns as any}
         expandable={grouped ? { defaultExpandAllRows: true } : undefined}
         rowClassName={(r: Row) => (r.__group ? 'ta-group-row' : '')}
         pagination={{ defaultPageSize: PAGE_SIZE, showSizeChanger: true }}
         scroll={{ x: 'max-content' }}
+        {...({ onShownRows: pivot || grouped ? undefined : setShown } as {})}
         summary={!pivot && totals && rows.length > 1 ? () => {
           const visible = (cols.columns as any[]);
           const firstMeasure = visible.findIndex((c) => measures.some((m) => m.key === c.dataIndex));

@@ -268,7 +268,8 @@ def analyse(
             cols.append(func.max(label).label(f"{d}__l"))
     if "document" in dims:
         cols.append(func.max(ln.c.d).label("document__date"))
-        cols.append(func.max(ln.c.kind).label("document__kind"))
+        cols.append(ln.c.kind.label("document__kind"))
+        group.append(ln.c.kind)
         cols.append(func.max(party.name).label("document__party"))
         cols.append(func.max(User.full_name).label("document__rep"))
         cols.append(func.max(ln.c.family).label("document__family"))
@@ -404,6 +405,8 @@ def _shape(db, dims, rows_raw, truncated, distinct_totals, sales, side, order) -
             out["document_party"] = r["document__party"]
             out["document_rep"] = r["document__rep"]
             out["document_family"] = r["document__family"]
+        if "document" in dims:
+            keys.append(r["document__kind"])
         tk = tuple(keys)
         cur = merged.get(tk)
         if cur is None:
