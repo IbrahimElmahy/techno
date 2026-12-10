@@ -838,8 +838,11 @@ def return_sale(
             db, inv.customer_id, family=getattr(inv, "family", None))
     except (MergeError, customer_service.CustomerError) as exc:
         raise SalesError(str(exc)) from exc
-    entry_lines = [LineInput(account_resolver.sales_revenue_account(db, branch_id=ret.branch_id).id,
-                             Direction.debit, value)]
+    entry_lines = []
+    if value > ZERO:
+        entry_lines.append(LineInput(
+            account_resolver.sales_revenue_account(db, branch_id=ret.branch_id).id,
+            Direction.debit, value))
     if tax_refund > ZERO:
         entry_lines.append(LineInput(tax_service.output_tax_account(db).id, Direction.debit,
                                      tax_refund, statement="رد ضريبة القيمة المضافة"))
@@ -864,15 +867,14 @@ def return_sale(
                 lines=[(rl.item_id, rl.line_total) for rl in ret.lines])
         except customer_bonus_service.BonusError as exc:
             raise SalesError(str(exc)) from exc
-    entry = ledger_service.post_entry(
+    ret.ledger_entry_id = ledger_service.post_entry(
         db, entry_type="sale_return", actor_user_id=actor_user_id, lines=entry_lines,
         rep_id=ret.rep_id, branch_id=ret.branch_id,
         description=entry_text.sale_return(ret.document_number),
         entry_date=ret.return_date,
         partner_kind=PartnerKind.customer, partner_id=inv.customer_id,
         cost_center_id=getattr(inv, "cost_center_id", None),
-    )
-    ret.ledger_entry_id = entry.id
+    ).id if entry_lines else None
     db.flush()
     audit_service.record(db, action="sale.return", actor_user_id=actor_user_id,
                          entity_type="sales_return", entity_id=ret.id, after={"value": str(value)})
@@ -1070,8 +1072,11 @@ def create_standalone_return(
                        else None),
         ))
 
-    entry_lines = [LineInput(account_resolver.sales_revenue_account(db, branch_id=ret.branch_id).id,
-                             Direction.debit, net)]
+    entry_lines = []
+    if net > ZERO:
+        entry_lines.append(LineInput(
+            account_resolver.sales_revenue_account(db, branch_id=ret.branch_id).id,
+            Direction.debit, net))
     if tax > ZERO:
         entry_lines.append(LineInput(tax_service.output_tax_account(db).id, Direction.debit,
                                      tax, statement="رد ضريبة القيمة المضافة"))
@@ -1093,7 +1098,7 @@ def create_standalone_return(
             lines=[(rl.item_id, rl.line_total) for rl in ret.lines])
     except customer_bonus_service.BonusError as exc:
         raise SalesError(str(exc)) from exc
-    entry = ledger_service.post_entry(
+    ret.ledger_entry_id = ledger_service.post_entry(
         db, entry_type="sale_return", actor_user_id=actor_user_id, lines=entry_lines,
         rep_id=ret.rep_id, branch_id=ret.branch_id,
         description=entry_text.sale_return(ret.document_number),
@@ -1101,8 +1106,7 @@ def create_standalone_return(
         partner_kind=PartnerKind.customer, partner_id=ret.customer_id,
         cost_center_id=getattr(ret, "cost_center_id", None),
         cost_center_distribution=cost_center_distribution,
-    )
-    ret.ledger_entry_id = entry.id
+    ).id if entry_lines else None
     db.flush()
     audit_service.record(db, action="sale.return_standalone", actor_user_id=actor_user_id,
                          entity_type="sales_return", entity_id=ret.id, after={"value": str(net)})
