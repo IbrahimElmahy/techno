@@ -17,7 +17,7 @@ from src.models.hr_payroll_run import (
     PayrollRun,
     PayrollRunStatus,
 )
-from src.models.ledger import AccountNature, Direction
+from src.models.ledger import AccountNature, Direction, PartnerKind
 from src.services import (
     advance_service,
     audit_service,
@@ -70,6 +70,8 @@ def accounts(db: Session) -> dict:
 INSURANCE_NAME = "تأمينات اجتماعية مستحقة"
 EMPLOYER_INSURANCE_NAME = "حصة الشركة في التأمينات الاجتماعية"
 CREDITORS_NAME = "دائنون متنوعون"
+WAGES_NAME = "أجور مستحقة"
+ACCRUAL_FROM = (2026, 12)
 DEPARTMENT_ACCOUNT = {
     1: {None: "A5S-917"},
     2: {"الادارة": "AL-A5S-1000", "خدمه العملاء": "AL-A5S-1001", None: "AL-A5S-111"},
@@ -126,6 +128,21 @@ def employer_insurance(db: Session, branch_id: int | None):
                            Direction.debit)
 
 
+def wages_payable(db: Session, branch_id: int | None):
+    from src.models.ledger import Account
+
+    head = _creditors_head(db, branch_id)
+    if head is None:
+        return accounts(db)["salaries_payable"]
+    found = db.scalar(select(Account).where(
+        Account.parent_id == head.id, Account.name == WAGES_NAME,
+        Account.is_postable.is_(True)).order_by(Account.id))
+    if found is not None:
+        return found
+    return _branch_account(db, head, "01", WAGES_NAME, AccountNature.liability,
+                           Direction.credit)
+
+
 def salary_account_id(db: Session, employee: Employee | None,
                       branch_id: int | None) -> int | None:
     from src.models.hr_org import Department
@@ -156,16 +173,8 @@ def _salary_account_of(db: Session, employee: Employee | None, branch_id: int | 
     return found
 
 
-def payment_lines(db: Session, run: PayrollRun, lines, cash_account_id: int,
-                  label: str) -> list[LineInput]:
-    from src.models.hr_advance import EmployeeAdvanceInstalment
-
-    acc = accounts(db)
+def _earning_lines(db: Session, run: PayrollRun, lines, label: str) -> list[LineInput]:
     out: list[LineInput] = []
-
-    def total(field: str) -> Decimal:
-        return to_money(sum((Decimal(str(getattr(x, field) or 0)) for x in lines), ZERO))
-
     by_salary: dict[tuple[int, int | None], Decimal] = {}
     for line in lines:
         earned = to_money(Decimal(str(line.gross or 0)))
@@ -176,18 +185,26 @@ def payment_lines(db: Session, run: PayrollRun, lines, cash_account_id: int,
     for (account_id, centre), amount in by_salary.items():
         out.append(LineInput(account_id, Direction.debit, amount, statement=label,
                              cost_center_id=centre))
-
-    employer = total("insurance_employer")
-    employee_ins = total("insurance_employee")
-    advances = total("advance_deduction")
-    penalties = total("penalty_amount")
-    net = total("net")
-
+    employer = _total(lines, "insurance_employer")
     if employer:
         out.append(LineInput(employer_insurance(db, run.branch_id).id, Direction.debit,
                              employer, statement="حصة الشركة في التأمينات"))
-    if net:
-        out.append(LineInput(cash_account_id, Direction.credit, net, statement=label))
+    return out
+
+
+def _total(lines, field: str) -> Decimal:
+    return to_money(sum((Decimal(str(getattr(x, field) or 0)) for x in lines), ZERO))
+
+
+def _deduction_lines(db: Session, run: PayrollRun, lines) -> list[LineInput]:
+    from src.models.hr_advance import EmployeeAdvanceInstalment
+
+    acc = accounts(db)
+    out: list[LineInput] = []
+    employer = _total(lines, "insurance_employer")
+    employee_ins = _total(lines, "insurance_employee")
+    advances = _total(lines, "advance_deduction")
+    penalties = _total(lines, "penalty_amount")
     if employee_ins + employer:
         out.append(LineInput(insurance_payable(db, run.branch_id).id, Direction.credit,
                              to_money(employee_ins + employer), statement="تأمينات مستحقة"))
@@ -221,6 +238,43 @@ def payment_lines(db: Session, run: PayrollRun, lines, cash_account_id: int,
         out.append(LineInput(account_id, Direction.credit, amount,
                              statement="خصم من مستحقات الموظف"))
     return out
+
+
+def _wages_lines(db: Session, run: PayrollRun, lines, direction: Direction,
+                 label: str) -> list[LineInput]:
+    payable = wages_payable(db, run.branch_id).id
+    out: list[LineInput] = []
+    for x in lines:
+        amount = to_money(Decimal(str(x.net or 0)))
+        if amount:
+            name = db.get(Employee, x.employee_id).name if x.employee_id else ""
+            out.append(LineInput(payable, direction, amount,
+                                 statement=label if label.endswith(name) else f"{label} — {name}",
+                                 partner_kind=PartnerKind.employee, partner_id=x.employee_id))
+    return out
+
+
+def accrues(run: PayrollRun) -> bool:
+    return (run.year, run.month) >= ACCRUAL_FROM
+
+
+def payment_lines(db: Session, run: PayrollRun, lines, cash_account_id: int,
+                  label: str) -> list[LineInput]:
+    net = _total(lines, "net")
+    if run.accrual_entry_id:
+        out = _wages_lines(db, run, lines, Direction.debit, label)
+        if net:
+            out.append(LineInput(cash_account_id, Direction.credit, net, statement=label))
+        return out
+    out = _earning_lines(db, run, lines, label)
+    if net:
+        out.append(LineInput(cash_account_id, Direction.credit, net, statement=label))
+    return out + _deduction_lines(db, run, lines)
+
+
+def accrual_lines(db: Session, run: PayrollRun, lines, label: str) -> list[LineInput]:
+    return (_earning_lines(db, run, lines, label) + _deduction_lines(db, run, lines)
+            + _wages_lines(db, run, lines, Direction.credit, label))
 
 
 def _period_end(year: int, month: int) -> date:
@@ -266,6 +320,17 @@ def post_run(db: Session, *, run_id: int, actor_user_id: int) -> dict:
     _consume(db, run, lines)
     _lock_attendance(db, run)
     db.flush()
+    if accrues(run):
+        label = f"استحقاق مرتبات {run.year}-{run.month:02d}"
+        entry_lines = accrual_lines(db, run, lines, label)
+        if entry_lines:
+            entry = ledger_service.post_entry(
+                db, entry_type="payroll_accrual", actor_user_id=actor_user_id,
+                entry_date=_period_end(run.year, run.month), branch_id=run.branch_id,
+                description=label, lines=entry_lines,
+            )
+            run.accrual_entry_id = entry.id
+            db.flush()
 
     audit_service.record(
         db, action="payroll.post", actor_user_id=actor_user_id,
@@ -274,7 +339,7 @@ def post_run(db: Session, *, run_id: int, actor_user_id: int) -> dict:
                "net": str(net)},
     )
     return {"skipped": False, "run_id": run.id, "employees": len(lines),
-            "total": str(net), "ledger_entry_id": None}
+            "total": str(net), "ledger_entry_id": run.accrual_entry_id}
 
 
 def _consume(db: Session, run: PayrollRun, lines) -> None:

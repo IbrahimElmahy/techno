@@ -151,7 +151,7 @@ export default function Payroll() {
   const [cardOf, setCardOf] = useState<number | null>(null);
   const [lineOf, setLineOf] = useState<number | null>(null);
   const [payOpen, setPayOpen] = useState<{ ids?: number[] } | null>(null);
-  const [payForm, setPayForm] = useState<{ treasury_id?: number; pay_date: Dayjs }>({ pay_date: dayjs() });
+  const [payForm, setPayForm] = useState<{ treasury_id?: number; pay_date: Dayjs; department?: number }>({ pay_date: dayjs() });
   const [remitOpen, setRemitOpen] = useState<number | 'new' | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [addId, setAddId] = useState<number | undefined>();
@@ -276,9 +276,11 @@ export default function Payroll() {
     if (!run || !payOpen) return;
     await act(() => api.post(`/api/v1/hr/salary/month/${run.id}/pay`, {
       treasury_id: payForm.treasury_id ?? null, pay_date: payForm.pay_date.format('YYYY-MM-DD'),
-      employee_ids: payOpen.ids ?? null,
+      employee_ids: payOpen.ids ?? (payForm.department === undefined ? null
+        : payLines.map((l) => l.employee_id)),
     }), 'تم صرف المرتبات', 'تعذر الصرف');
     setPayOpen(null);
+    setPayForm({ ...payForm, department: undefined });
   };
 
   const removeLine = (employeeId: number) => act(
@@ -614,6 +616,11 @@ export default function Payroll() {
   const fmt = (v: number) => v.toLocaleString(numeralsLocale());
   const unpaid = (data?.lines || []).filter((l) => !l.paid);
   const unpaidNet = unpaid.reduce((t, l) => t + n(l.net), 0);
+  const payLines = payOpen?.ids ? unpaid.filter((l) => payOpen.ids!.includes(l.employee_id))
+    : payForm.department === undefined ? unpaid
+      : unpaid.filter((l) => (l.department_id ?? 0) === payForm.department);
+  const payDepartments = Array.from(new Map(unpaid.map((l) => [l.department_id ?? 0,
+    l.department || 'بدون قسم'])).entries()).map(([value, label]) => ({ value, label }));
   const insuredMonthly = empFilter.filtered.reduce((t, r) => t + n(r.insurance), 0);
   const remitted = remits.reduce((t, r) => t + n(r.amount), 0);
 
@@ -849,15 +856,18 @@ export default function Payroll() {
       >
         <Row gutter={[10, 10]}>
           <Col span={24}>
-            صافي المرتبات: <b>{money(payOpen?.ids
-              ? unpaid.filter((l) => payOpen.ids!.includes(l.employee_id)).reduce((t, l) => t + n(l.net), 0)
-              : unpaidNet)}</b>
-            <span style={{ marginInlineStart: 16 }}>
-              التأمينات المسددة معها: <b>{money((payOpen?.ids
-                ? unpaid.filter((l) => payOpen.ids!.includes(l.employee_id)) : unpaid)
-                .reduce((t, l) => t + n(l.insurance), 0))}</b>
-            </span>
+            صافي المرتبات: <b>{money(payLines.reduce((t, l) => t + n(l.net), 0))}</b>
+            <span style={{ marginInlineStart: 16 }}>عدد الموظفين: <b>{payLines.length}</b></span>
           </Col>
+          {!payOpen?.ids ? (
+            <Col span={24}>
+              <div style={{ marginBottom: 4 }}>القسم</div>
+              <Select allowClear style={{ width: '100%' }} placeholder="كل الأقسام"
+                value={payForm.department}
+                onChange={(v) => setPayForm({ ...payForm, department: v })}
+                options={payDepartments} />
+            </Col>
+          ) : null}
           <Col span={12}>
             <div style={{ marginBottom: 4 }}>التاريخ</div>
             <DatePicker style={{ width: '100%' }} format="YYYY/MM/DD" allowClear={false}
