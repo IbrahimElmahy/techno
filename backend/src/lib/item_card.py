@@ -352,6 +352,7 @@ def _document_detail(db: Session, item_id: int, rows: list[dict],
             }
             detail[(StockDoc.PERMIT, pm.id)] = entry
 
+    material_of: dict[int, list[tuple[Decimal, int | None, list[str]]]] = {}
     po_ids = by_type.get("production_order", set()) | by_type.get("production_transfer", set())
     if po_ids:
         from src.models.manufacturing import (
@@ -369,8 +370,9 @@ def _document_detail(db: Session, item_id: int, rows: list[dict],
         for order_id, line_id, name in product_rows:
             products.setdefault(order_id, {})[line_id] = name
         fed: dict[int, list[str]] = {}
-        for order_id, line_id in db.execute(
-                select(ProductionOrderMaterial.order_id, ProductionOrderMaterial.product_line_id)
+        for order_id, line_id, mat_qty, mat_move in db.execute(
+                select(ProductionOrderMaterial.order_id, ProductionOrderMaterial.product_line_id,
+                       ProductionOrderMaterial.quantity, ProductionOrderMaterial.stock_movement_id)
                 .where(ProductionOrderMaterial.order_id.in_(po_ids),
                        ProductionOrderMaterial.item_id == item_id)
                 .order_by(ProductionOrderMaterial.id)).all():
@@ -378,6 +380,7 @@ def _document_detail(db: Session, item_id: int, rows: list[dict],
             picked = [lines[line_id]] if line_id in lines else list(lines.values())
             got = fed.setdefault(order_id, [])
             got.extend(n for n in picked if n not in got)
+            material_of.setdefault(order_id, []).append((_qty(mat_qty), mat_move, picked))
         for po in db.scalars(select(ProductionOrder).where(ProductionOrder.id.in_(po_ids))).all():
             entry = {"document_number": po.document_number}
             if fed.get(po.id):
@@ -419,6 +422,14 @@ def _document_detail(db: Session, item_id: int, rows: list[dict],
             r["party"] = d.get("party")
         r["document_number"] = d.get("document_number")
         r["statement"] = d.get("statement")
+        if key[0] in ("production_order", "production_transfer") and key[1] in material_of:
+            mats = material_of[key[1]]
+            moved = _qty(r["quantity_in"]) + _qty(r["quantity_out"])
+            hit = ([m for m in mats if m[1] == r["movement_id"]]
+                   or [m for m in mats if m[0] == moved])
+            names_hit = {tuple(m[2]) for m in hit}
+            if len(names_hit) == 1 and hit[0][2]:
+                r["statement"] = "لإنتاج " + "، ".join(hit[0][2])
         r["legacy_production"] = bool(d.get("legacy_production"))
         r["unit_price"] = d.get("unit_price")
         r["line_total"] = d.get("line_total")
