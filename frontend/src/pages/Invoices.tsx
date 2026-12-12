@@ -36,7 +36,7 @@ import { combineDiscounts, netOf } from '../utils/discounts';
 import InvoiceDocument, { InvoiceDoc, invoiceFooter, printInvoice, exportInvoiceExcel } from '../components/InvoiceDocument';
 import CustomerAccountPanel from '../components/CustomerAccountPanel';
 import PartyPickerModal, { Party } from '../components/PartyPickerModal';
-import { useDocNav } from '../components/useDocNav';
+import { setNavRange, useDocNav } from '../components/useDocNav';
 import QuickAddRow from '../components/QuickAddRow';
 import DocumentToolbar, { ToolbarAction } from '../components/DocumentToolbar';
 import DocumentHistoryButton from '../components/DocumentHistory';
@@ -2801,6 +2801,18 @@ function couponsTotal(inv: any): number {
             onClick: (e) => {
               if ((e.target as HTMLElement).closest?.('.ant-table-selection-column')) return;
               if (record.__isDraft) { resumeDraft(record.__draft); return; }
+              if (record.doc_type === 'sale' || record.doc_type === 'return') {
+                setNavRange('sales', focusedRecords
+                  .filter((r: any) => r.doc_type === 'sale' || r.doc_type === 'return')
+                  .slice()
+                  .sort((a: any, b: any) => (a.date || '').localeCompare(b.date || '')
+                    || String(a.raw?.created_at || '').localeCompare(String(b.raw?.created_at || ''))
+                    || a.id - b.id)
+                  .map((r: any) => ({
+                    kind: r.doc_type === 'return' ? 'return' : (r.is_bonus ? 'bonus' : 'sale'),
+                    id: r.id, number: r.document_number, date: r.date,
+                  })));
+              }
               if (record.doc_type === 'sale') {
                 openDetail(record.raw);
               } else if (record.doc_type === 'receipt') {

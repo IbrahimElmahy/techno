@@ -121,7 +121,7 @@ export default function ItemCard() {
 
   const whBranch = warehouses.find((w) => w.id === warehouseId)?.branch_id as number | undefined;
   useEffect(() => {
-    api.get('/api/v1/items', { params: whBranch ? { branch_id: whBranch } : {} })
+    api.get('/api/v1/items', { params: whBranch ? { branch_id: whBranch, active: true } : { active: true } })
       .then((r) => {
         const list: any[] = r.data || [];
         setItems((prev) => {

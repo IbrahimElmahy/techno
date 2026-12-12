@@ -267,10 +267,31 @@ export default function Transfers() {
     } finally { setStockLoading(false); }
   };
 
-  const onSourceChange = (v: string) => {
+  const onSourceChange = async (v: string) => {
     setSource(v);
-    setLines([]); setActiveCategory(null); setSourceStock([]);
-    if (v) loadSourceStock(v);
+    if (!revising) {
+      setLines([]); setActiveCategory(null); setSourceStock([]);
+      if (v) loadSourceStock(v);
+      return;
+    }
+    if (!v) return;
+    const { kind, id } = parseLoc(v);
+    let stock: StockRow[] = [];
+    try {
+      stock = (await api.get('/api/v1/stock/by-location', { params: {
+        location_kind: kind, location_id: id, only_available: false,
+        exclude_transfer_id: revising.id } })).data || [];
+    } catch { stock = []; }
+    setSourceStock(stock);
+    const bonus = bonusOf(revising, v);
+    setLines((prev) => prev.map((l) => {
+      const row = stock.find((x) => x.item_id === l.item_id);
+      return {
+        ...l,
+        available: Math.max(
+          0, Number(row?.on_hand ?? 0) - Number(row?.pending_out ?? 0)) + (bonus[l.item_id] || 0),
+      };
+    }));
   };
 
   const categories = useMemo(() => {

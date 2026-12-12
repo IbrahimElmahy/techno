@@ -567,7 +567,7 @@ export default function Returns({ embedded }: { embedded?: { onExit: () => void 
     family: 'sales', doc: 'return', kind: 'return',
     id: viewReturn?.id ?? null, active: createVisible,
     open: (row) => {
-      closeCreate({ keepUrl: true });
+      if (!viewReturn) closeCreate({ keepUrl: true });
       openDetail({ id: row.id } as ReturnRecord);
     },
   });

@@ -64,6 +64,10 @@ function setRange(family: NavFamily, rows: NavRow[] | null) {
   listeners.forEach((l) => l());
 }
 
+export function setNavRange(family: NavFamily, rows: NavRow[] | null) {
+  setRange(family, rows);
+}
+
 function subscribe(l: () => void) {
   listeners.add(l);
   return () => { listeners.delete(l); };
