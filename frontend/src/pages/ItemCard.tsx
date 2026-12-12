@@ -39,6 +39,7 @@ interface CardRow {
   source_doc_id: number | null;
   is_reversal: boolean;
   party: string | null;
+  statement?: string | null;
   document_number: string | null;
   unit_price: string | null;
   line_total: string | null;
@@ -171,6 +172,7 @@ export default function ItemCard() {
       { title: 'الرصيد قبل', value: 'balance_before' },
       { title: 'الرصيد بعد', value: 'balance_after' },
       { title: 'الموقع', value: 'location' },
+      { title: 'البيان', value: (r) => r.statement || '' },
       { title: 'المستند',
         value: (r) => (r.source_doc_id ? `${r.source_doc_type}#${r.source_doc_id}` : '') },
     ];
@@ -186,6 +188,7 @@ export default function ItemCard() {
       { title: 'منصرف', value: 'quantity_out', numeric: true },
       { title: 'الرصيد بعد', value: 'balance_after', numeric: true },
       { title: 'الموقع', value: 'location' },
+      { title: 'البيان', value: (r) => r.statement || '' },
     ];
     printReport(
       { title: 'كارت صنف',
@@ -256,6 +259,9 @@ export default function ItemCard() {
       render: (v: string) => <b>{qty(v)}</b> },
     { title: 'الموقع', dataIndex: 'location',
       ...textColumn(cardRows, (r: CardRow) => r.location) },
+    { title: 'البيان', dataIndex: 'statement', width: 240,
+      ...textColumn(cardRows, (r: CardRow) => r.statement),
+      render: (v: string | null) => v ?? <span style={{ color: '#555b65' }}>-</span> },
     { title: 'بالوحدة', dataIndex: 'quantity_in_unit', align: 'left', width: 120,
       ...numberColumn<CardRow>((r) => r.quantity_in_unit),
       render: (v: string | null, r: CardRow) => (v

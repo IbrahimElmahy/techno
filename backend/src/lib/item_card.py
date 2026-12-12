@@ -352,12 +352,38 @@ def _document_detail(db: Session, item_id: int, rows: list[dict],
             }
             detail[(StockDoc.PERMIT, pm.id)] = entry
 
-    po_ids = by_type.get("production_order", set())
+    po_ids = by_type.get("production_order", set()) | by_type.get("production_transfer", set())
     if po_ids:
-        from src.models.manufacturing import ProductionOrder
+        from src.models.manufacturing import (
+            ProductionOrder,
+            ProductionOrderMaterial,
+            ProductionOrderProduct,
+        )
 
+        product_rows = db.execute(
+            select(ProductionOrderProduct.order_id, ProductionOrderProduct.id, Item.name)
+            .join(Item, Item.id == ProductionOrderProduct.item_id)
+            .where(ProductionOrderProduct.order_id.in_(po_ids))
+            .order_by(ProductionOrderProduct.id)).all()
+        products: dict[int, dict[int, str]] = {}
+        for order_id, line_id, name in product_rows:
+            products.setdefault(order_id, {})[line_id] = name
+        fed: dict[int, list[str]] = {}
+        for order_id, line_id in db.execute(
+                select(ProductionOrderMaterial.order_id, ProductionOrderMaterial.product_line_id)
+                .where(ProductionOrderMaterial.order_id.in_(po_ids),
+                       ProductionOrderMaterial.item_id == item_id)
+                .order_by(ProductionOrderMaterial.id)).all():
+            lines = products.get(order_id, {})
+            picked = [lines[line_id]] if line_id in lines else list(lines.values())
+            got = fed.setdefault(order_id, [])
+            got.extend(n for n in picked if n not in got)
         for po in db.scalars(select(ProductionOrder).where(ProductionOrder.id.in_(po_ids))).all():
-            detail[("production_order", po.id)] = {"document_number": po.document_number}
+            entry = {"document_number": po.document_number}
+            if fed.get(po.id):
+                entry["statement"] = "لإنتاج " + "، ".join(fed[po.id])
+            detail[("production_order", po.id)] = entry
+            detail[("production_transfer", po.id)] = entry
 
     mfg_ids = by_type.get(StockDoc.MANUFACTURING, set())
     if mfg_ids:
@@ -392,6 +418,7 @@ def _document_detail(db: Session, item_id: int, rows: list[dict],
         else:
             r["party"] = d.get("party")
         r["document_number"] = d.get("document_number")
+        r["statement"] = d.get("statement")
         r["legacy_production"] = bool(d.get("legacy_production"))
         r["unit_price"] = d.get("unit_price")
         r["line_total"] = d.get("line_total")
