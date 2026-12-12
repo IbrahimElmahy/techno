@@ -59,7 +59,18 @@ function oldestFirst(rows: StatementSheetLine[]): StatementSheetLine[] {
   if (rows.length < 2) return [...rows];
   const first = String(rows[0].entry_date || '').slice(0, 10);
   const last = String(rows[rows.length - 1].entry_date || '').slice(0, 10);
-  return first < last ? [...rows] : chronological(rows);
+  if (first < last) return [...rows];
+  if (first > last) return chronological(rows);
+  for (let i = 0; i + 1 < rows.length; i += 1) {
+    const a = rows[i];
+    const b = rows[i + 1];
+    if (a.balance_before == null || b.balance_before == null) continue;
+    if (Math.abs(n(b.balance_before) - n(a.balance)) < 0.005
+      && Math.abs(n(a.balance_before) - n(b.balance)) >= 0.005) return [...rows];
+    if (Math.abs(n(a.balance_before) - n(b.balance)) < 0.005
+      && Math.abs(n(b.balance_before) - n(a.balance)) >= 0.005) return chronological(rows);
+  }
+  return chronological(rows);
 }
 
 function bianOf(l: StatementSheetLine, withAccount: boolean): string {
