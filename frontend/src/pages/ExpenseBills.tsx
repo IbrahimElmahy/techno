@@ -108,6 +108,24 @@ export default function ExpenseBills() {
     .filter((a) => a.nature === 'liability' && a.is_postable && a.active !== false
       && !['supplier_payable', 'customer_receivable'].includes(a.account_type))
     .map((a) => ({ value: a.id, label: a.name || a.code })), [accounts]);
+  const accrualFor = useCallback((expenseId: number | undefined) => {
+    const exp = accounts.find((a) => a.id === expenseId);
+    if (!exp) return undefined;
+    const prefix = (code: string | null) => {
+      const m = /^(?:(AL|FC)-)?A5/.exec(code || '');
+      return m ? (m[1] ?? 'A5') : null;
+    };
+    const own = prefix(exp.code);
+    if (!own) return undefined;
+    const byId = new Map(accounts.map((a) => [a.id, a]));
+    const pool = accounts.filter((a) => a.nature === 'liability' && a.is_postable && a.active !== false
+      && prefix(a.code) === own
+      && String(byId.get(a.parent_id)?.name || '').startsWith('مصروفات مستحقة'));
+    const words = String(exp.name || '').split(/\s+/).filter((w) => w.length > 2)
+      .map((w) => w.replace(/^ال/, '').slice(0, 4));
+    const hit = pool.find((a) => words.some((w) => String(a.name || '').includes(w)));
+    return (hit ?? (pool.length === 1 ? pool[0] : undefined))?.id as number | undefined;
+  }, [accounts]);
   const supplierOptions = useMemo(() => suppliers
     .filter((s) => s.active !== false)
     .map((s) => ({ value: s.id, label: s.name })), [suppliers]);
@@ -120,7 +138,7 @@ export default function ExpenseBills() {
     setEditing(null);
     form.resetFields();
     form.setFieldsValue({
-      bill_date: dayjs(), creditor_kind: 'supplier', cash_amount: 0,
+      bill_date: dayjs(), creditor_kind: 'account', cash_amount: 0,
       treasury_id: defaultTreasuryId(treasuries), lines: [{}],
     });
     setOpen(true);
@@ -159,6 +177,14 @@ export default function ExpenseBills() {
   const kind = Form.useWatch('creditor_kind', form) as string | undefined;
   const total = (lines || []).reduce((s, l) => s + num(l?.amount), 0);
   const credit = Math.max(0, total - num(cash));
+  const firstExpense = lines?.[0]?.account_id as number | undefined;
+  const creditorId = Form.useWatch('creditor_account_id', form) as number | undefined;
+
+  useEffect(() => {
+    if (kind !== 'account' || creditorId) return;
+    const id = accrualFor(firstExpense);
+    if (id) form.setFieldValue('creditor_account_id', id);
+  }, [kind, creditorId, firstExpense, accrualFor, form]);
 
   const submit = async (v: any) => {
     const payload = {
@@ -283,14 +309,12 @@ export default function ExpenseBills() {
               ]} />
             </Form.Item>
             {kind === 'account' ? (
-              <Form.Item name="creditor_account_id" label="الحساب الدائن"
-                rules={[{ required: true, message: 'اختر الحساب الدائن' }]}>
-                <Select showSearch style={{ width: 300 }} placeholder="مثل: كهرباء مستحقة"
+              <Form.Item name="creditor_account_id" label="الحساب الدائن">
+                <Select showSearch allowClear style={{ width: 300 }} placeholder="تلقائي: مصروفات مستحقة"
                   options={liabilityOptions} filterOption={searchFilter} filterSort={searchRank} />
               </Form.Item>
             ) : (
-              <Form.Item name="supplier_id" label="المورد"
-                rules={[{ required: true, message: 'اختر المورد' }]}>
+              <Form.Item name="supplier_id" label="المورد">
                 <Select showSearch style={{ width: 300 }} placeholder="مثل: شركة الكهرباء"
                   options={supplierOptions} filterOption={searchFilter} filterSort={searchRank} />
               </Form.Item>

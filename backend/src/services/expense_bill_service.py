@@ -72,6 +72,28 @@ def _creditor(db: Session, supplier_id: int | None,
     return acc, None
 
 
+def _stem(word: str) -> str:
+    return (word[2:] if word.startswith("ال") else word)[:4]
+
+
+def _auto_accrual(db: Session, expense: Account, branch_id: int | None) -> Account | None:
+    branch_id = expense.branch_id or branch_id
+    groups = db.scalars(select(Account.id).where(
+        Account.name.like("مصروفات مستحقة%"), Account.is_postable.is_(False),
+        Account.branch_id == branch_id)).all()
+    if not groups:
+        return None
+    pool = [a for a in db.scalars(select(Account).where(
+        Account.parent_id.in_(groups), Account.is_postable.is_(True),
+        Account.active.is_(True)).order_by(Account.id)).all()
+        if _nature(a) == AccountNature.liability]
+    stems = [_stem(w) for w in (expense.name or "").split() if len(w) > 2]
+    for acc in pool:
+        if any(st and st in (acc.name or "") for st in stems):
+            return acc
+    return pool[0] if len(pool) == 1 else None
+
+
 def _prepare(db: Session, *, lines: list[BillLineInput], supplier_id: int | None,
              creditor_account_id: int | None, cash_amount, treasury_id: int | None,
              actor_user_id: int, actor_role: RoleName) -> dict:
@@ -89,7 +111,6 @@ def _prepare(db: Session, *, lines: list[BillLineInput], supplier_id: int | None
         raise ExpenseBillError("المدفوع نقدًا لا يكون سالبًا.")
     if cash > total:
         raise ExpenseBillError(f"المدفوع نقدًا ({cash}) أكبر من إجمالي الفاتورة ({total}).")
-    creditor, supplier = _creditor(db, supplier_id, creditor_account_id)
     cash_account_id = safe_id = None
     if cash > ZERO:
         from src.services import voucher_service
@@ -99,6 +120,16 @@ def _prepare(db: Session, *, lines: list[BillLineInput], supplier_id: int | None
                 db, actor_role=actor_role, actor_user_id=actor_user_id, treasury_id=treasury_id)
         except voucher_service.VoucherError as exc:
             raise ExpenseBillError(str(exc)) from exc
+    if cash == total and not supplier_id and not creditor_account_id:
+        creditor, supplier = db.get(Account, cash_account_id), None
+    elif not supplier_id and not creditor_account_id:
+        creditor = _auto_accrual(db, rows[0][0], branch_for(db, actor_user_id=actor_user_id))
+        if creditor is None:
+            raise ExpenseBillError(
+                "لا يوجد حساب «مصروفات مستحقة» مناسب لهذا المصروف — اختر الطرف المستحق.")
+        supplier = None
+    else:
+        creditor, supplier = _creditor(db, supplier_id, creditor_account_id)
     return {"rows": rows, "total": total, "cash": cash, "credit": to_money(total - cash),
             "creditor": creditor, "supplier": supplier,
             "cash_account_id": cash_account_id, "treasury_id": safe_id}
