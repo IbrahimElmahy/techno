@@ -406,6 +406,8 @@ def edit_done_order(db: Session, *, order_id: int, products, actor_user_id: int,
               "materials": [{"item_id": m.item_id, "quantity": str(m.quantity),
                              "warehouse_id": m.warehouse_id} for m in order.materials],
               "total_cost": str(order.total_cost)}
+    frozen = {m.item_id: to_money(m.unit_cost) for m in order.materials
+              if to_money(m.unit_cost or 0) > ZERO}
     db.execute(delete(ProductionOrderReceipt).where(ProductionOrderReceipt.order_id == order_id))
     for line in list(order.materials):
         db.delete(line)
@@ -427,8 +429,13 @@ def edit_done_order(db: Session, *, order_id: int, products, actor_user_id: int,
     _enforce_factory_branch(db, order)
     order.state = ProductionState.draft
     db.flush()
+    new_ids = {m.item_id for m in order.materials} - set(frozen)
+    if new_ids:
+        dated = costing_service.known_costs(db, new_ids, as_of=order.production_date)
+        frozen.update({i: to_money(dated.get(i, ZERO)) for i in new_ids
+                       if to_money(dated.get(i, ZERO)) > ZERO})
     execute_order(db, order_id=order_id, actor_user_id=actor_user_id,
-                  allow_negative=allow_negative)
+                  allow_negative=allow_negative, costs=frozen)
     audit_service.record(db, action="production_order.edit", actor_user_id=actor_user_id,
                          entity_type="production_order", entity_id=order.id, before=before,
                          after={"total_cost": str(order.total_cost)})
@@ -507,7 +514,8 @@ def _touch_transfer(db: Session, order_id: int) -> None:
 
 
 def _issue_materials(db: Session, order: ProductionOrder, actor_user_id: int,
-                     *, stage: str | None = None, allow_negative: bool = False) -> Decimal:
+                     *, stage: str | None = None, allow_negative: bool = False,
+                     costs: dict[int, Decimal] | None = None) -> Decimal:
     rows = pending(order, stage)
     if not rows:
         return ZERO
@@ -517,7 +525,10 @@ def _issue_materials(db: Session, order: ProductionOrder, actor_user_id: int,
         raise ProductionOrderError(
             "الخامات التالية غير كافية في مخازنها — حوّل الكمية للمخزن أو غيّر مخزن الخامة:" + chr(10)
             + chr(10).join(missing))
-    averages = costing_service.average_cost_bulk(db, {m.item_id for m in rows})
+    costs = costs or {}
+    averages = costing_service.average_cost_bulk(
+        db, {m.item_id for m in rows if m.item_id not in costs})
+    averages.update(costs)
     total = ZERO
     for m in rows:
         where = int(m.warehouse_id)
@@ -653,7 +664,8 @@ def undo_receipt(db: Session, *, order_id: int, receipt_id: int,
 def execute_order(db: Session, *, order_id: int, actor_user_id: int,
                   outputs: dict[int, Decimal] | None = None,
                   waste: dict[int, Decimal] | None = None,
-                  allow_negative: bool = False) -> ProductionOrder:
+                  allow_negative: bool = False,
+                  costs: dict[int, Decimal] | None = None) -> ProductionOrder:
     order = db.get(ProductionOrder, order_id)
     if order is None:
         raise ProductionOrderError("أمر التشغيل غير موجود.")
@@ -703,7 +715,7 @@ def execute_order(db: Session, *, order_id: int, actor_user_id: int,
         db.flush()
 
     by_line: dict[int, Decimal] = {}
-    _issue_materials(db, order, actor_user_id, allow_negative=allow_negative)
+    _issue_materials(db, order, actor_user_id, allow_negative=allow_negative, costs=costs)
     for m in order.materials:
         if m.product_line_id is not None:
             by_line[m.product_line_id] = (
