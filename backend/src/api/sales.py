@@ -1650,6 +1650,32 @@ def sales_active_customers(
     return {"ids": sorted(db.scalars(stmt).all())}
 
 
+@router.get("/active-reps", response_model=dict)
+def sales_active_reps(
+    date_from: date | None = None,
+    date_to: date | None = None,
+    current: CurrentUser = Depends(require_capability(CAP_SALES_READ)),
+    db: Session = Depends(get_db),
+) -> dict:
+    from src.models.voucher import Voucher, VoucherKind
+
+    if date_from is None and date_to is None:
+        return {"ids": None}
+    lo = date_from or date(1900, 1, 1)
+    hi = date_to or date(2999, 12, 31)
+    ret_day = func.coalesce(SalesReturn.return_date, cast(SalesReturn.created_at, Date))
+    inv = branch_scope.scope(select(SalesInvoice.rep_id.label("rid")), SalesInvoice, current).where(
+        SalesInvoice.invoice_date.between(lo, hi))
+    ret = branch_scope.scope(select(SalesReturn.rep_id.label("rid")), SalesReturn, current).where(
+        ret_day.between(lo, hi), SalesReturn.reversed_at.is_(None))
+    rcv = branch_scope.scope(select(Voucher.rep_user_id.label("rid")), Voucher, current).where(
+        Voucher.kind == VoucherKind.receipt, Voucher.customer_id.is_not(None),
+        Voucher.voucher_date.between(lo, hi))
+    union = inv.union(ret, rcv).subquery()
+    stmt = select(union.c.rid).where(union.c.rid.is_not(None))
+    return {"ids": sorted(db.scalars(stmt).all())}
+
+
 @router.get("/customer-item-history", response_model=dict)
 def customer_item_history(
     customer_id: int,

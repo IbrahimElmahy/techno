@@ -176,8 +176,14 @@ const Inspections: React.FC<{ fixedKind?: 'technician' | 'regular' }> = ({ fixed
   }, [buildParams]);
 
   const fetchAllRows = async () => {
-    const res = await api.get<any>('/api/v1/inspections', { params: { ...buildParams() } });
-    return (Array.isArray(res.data) ? res.data : (res.data?.rows ?? []));
+    const out: any[] = [];
+    for (let offset = 0; ; offset += 500) {
+      const res = await api.get<any>('/api/v1/inspections', { params: { ...buildParams(), limit: 500, offset } });
+      const chunk = Array.isArray(res.data) ? res.data : (res.data?.rows ?? []);
+      out.push(...chunk);
+      if (chunk.length < 500) break;
+    }
+    return out;
   };
 
   const load = useCallback(async (

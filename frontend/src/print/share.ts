@@ -108,7 +108,7 @@ async function renderPdf(html: string, name: string): Promise<File> {
       await Promise.all([fonts.load('400 14px Cairo', sample), fonts.load('700 14px Cairo', sample)]).catch(() => {});
       await fonts.ready;
     }
-    const canvas = await pageCanvas(doc, 2);
+    const canvas = await pageCanvas(doc, 3);
     const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
     const margin = 7;
     const width = 210 - margin * 2;
@@ -120,7 +120,7 @@ async function renderPdf(html: string, name: string): Promise<File> {
       part.height = Math.min(slicePx, canvas.height - y);
       part.getContext('2d')!.drawImage(canvas, 0, -y);
       if (page) pdf.addPage();
-      pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', margin, margin, width,
+      pdf.addImage(part.toDataURL('image/jpeg', 0.95), 'JPEG', margin, margin, width,
         (part.height * width) / canvas.width);
     }
     return new File([pdf.output('blob')], `${name}.pdf`, { type: 'application/pdf' });

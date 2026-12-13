@@ -85,7 +85,7 @@ export default function TransferModal({
             <Form.Item name="from_key" label="من" rules={[{ required: true, message: 'اختر الخزينة أو الصندوق' }]}>
               <Select showSearch filterOption={searchFilter} filterSort={searchRank}
                 popupMatchSelectWidth={false} popupClassName="sl-box-popup"
-                options={boxOptions(boxes.filter((b) => b.active || Number(b.balance) !== 0), toKey)}
+                options={boxOptions(boxes.filter((b) => Number(b.balance) > 0 || b.key === fromKey), toKey)}
                 onChange={(k) => {
                   const b = boxes.find((x) => x.key === k);
                   if (b && b.kind === 'safe' && Number(b.balance) > 0) form.setFieldsValue({ amount: Number(b.balance) });

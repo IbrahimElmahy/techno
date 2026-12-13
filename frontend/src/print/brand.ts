@@ -67,7 +67,8 @@ export const printStyles = `
   * { box-sizing: border-box; }
   body {
     font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif;
-    margin: 0; color: ${P.text}; background: #fff;
+    margin: 0; color: ${P.text}; background: #fff; font-weight: 600;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; text-rendering: geometricPrecision;
   }
   .sheet { max-width: 800px; margin: 0 auto; }
   .letterhead {
@@ -151,7 +152,7 @@ export const printStyles = `
   }
   .c-meta div b { color: ${P.text}; font-weight: 800; margin-inline-end: 4px; }
   body.compact table.grid th { padding: 4px 5px; font-size: 12.5px; }
-  body.compact table.grid td { padding: 3px 5px; font-size: 12.5px; line-height: 1.35; }
+  body.compact table.grid td { padding: 3px 5px; font-size: 13px; line-height: 1.35; }
   .c-bottom {
     display: flex; gap: 14px; align-items: flex-start; margin-top: 6px;
   }

@@ -201,6 +201,7 @@ def coupon_statement(
 def inspections_by_technician(
     date_from: date | None = None,
     date_to: date | None = None,
+    rep_id: int | None = None,
     current: CurrentUser = Depends(require_capability(CAP_INSPECTION_READ)),
     db: Session = Depends(get_db),
 ) -> list[TechnicianVisitsRow]:
@@ -214,6 +215,8 @@ def inspections_by_technician(
         stmt = stmt.where(Inspection.inspection_date >= date_from)
     if date_to:
         stmt = stmt.where(Inspection.inspection_date <= date_to)
+    if rep_id:
+        stmt = stmt.where(Inspection.rep_user_id == rep_id)
     rows = db.execute(stmt.group_by(Inspection.technician_name)).all()
     ids = {c.name: c.id for c in db.scalars(
         select(Customer).where(Customer.customer_type == "plumber")).all()}

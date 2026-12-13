@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PAGE_SIZE } from '../utils/pagination';
 import {
-  Button, Input, Table, Tag, message,
+  Button, Input, Select, Table, Tag, message,
 } from 'antd';
 import { BarChartOutlined, SearchOutlined, ClearOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
@@ -61,6 +61,7 @@ export default function AfterSalesReports() {
   const [distributors, setDistributors] = useState<PartyRow[]>([]);
   const [techs, setTechs] = useState<TechRow[]>([]);
   const [reps, setReps] = useState<RepRow[]>([]);
+  const [techRep, setTechRep] = useState<number | undefined>();
 
   useLiveRefresh(REPORT_TOPICS, () => { load(); });
   const load = useCallback(async () => {
@@ -74,7 +75,7 @@ export default function AfterSalesReports() {
       const [p, d, t, r] = await Promise.all([
         api.get('/api/v1/after-sales-reports/coupons/by-plumber', { params }),
         api.get('/api/v1/after-sales-reports/coupons/by-distributor', { params }),
-        api.get('/api/v1/after-sales-reports/inspections/by-technician', { params }),
+        api.get('/api/v1/after-sales-reports/inspections/by-technician', { params: { ...params, rep_id: techRep } }),
         api.get('/api/v1/after-sales-reports/inspections/by-rep', { params }),
       ]);
       setPlumbers(p.data || []);
@@ -87,7 +88,7 @@ export default function AfterSalesReports() {
     } finally {
       setLoading(false);
     }
-  }, [range]);
+  }, [range, techRep]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -253,8 +254,15 @@ export default function AfterSalesReports() {
           value={cur.filter.query}
           onChange={(e) => cur.filter.setQuery(e.target.value)}
         />
+        {tabKey === 'technicians' && (
+          <Select className="sl-f-rep" allowClear showSearch placeholder="جميع المناديب"
+            value={techRep} onChange={setTechRep} optionFilterProp="label"
+            options={reps.filter((r) => r.rep_user_id != null)
+              .map((r) => ({ value: r.rep_user_id as number, label: r.name }))} />
+        )}
         <DateRangeFilter className="sl-f-dates" value={range} onChange={setRange} />
-        <Button className="sl-f-clear" icon={<ClearOutlined />} onClick={cur.filter.reset}>مسح</Button>
+        <Button className="sl-f-clear" icon={<ClearOutlined />}
+          onClick={() => { cur.filter.reset(); if (tabKey === 'technicians') setTechRep(undefined); }}>مسح</Button>
       </>)}
     >
       {isLifecycle ? lifecycle.table : <Table

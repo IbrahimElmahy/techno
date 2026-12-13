@@ -301,6 +301,7 @@ export default function Invoices() {
   };
 
   const inPeriod = usePartyIdsInPeriod('/api/v1/sales/active-customers', filters.date_from, filters.date_to);
+  const repsInPeriod = usePartyIdsInPeriod('/api/v1/sales/active-reps', filters.date_from, filters.date_to);
   const filterCustomerOptions = useMemo(
     () => sortByName(inPeriod(customersOfRep(customers, filters.rep_id), (c) => c.id, filters.customer_id),
       (c) => c.name)
@@ -2711,7 +2712,7 @@ function couponsTotal(inv: any): number {
           value={filters.rep_id}
           onChange={(v) => setFilter('rep_id', v)}
           filterOption={searchFilter} filterSort={searchRank}
-          options={sortByName(reps, (r) => r.full_name)
+          options={sortByName(repsInPeriod(reps, (r) => r.id, filters.rep_id), (r) => r.full_name)
             .map((r) => ({ value: r.id, label: r.full_name }))} />
         <Select className="sl-f-family" allowClear placeholder="نوع الفاتورة"
           value={filters.family}
@@ -2747,7 +2748,7 @@ function couponsTotal(inv: any): number {
     >
         {docKindFilter === 'receipts' ? (
           <PaymentsLogPanel key={receiptsKey} kind="receipts"
-            partyId={filters.customer_id} repId={filters.rep_id}
+            partyId={filters.customer_id} repId={filters.rep_id} family={filters.family}
             dateFrom={filters.date_from} dateTo={filters.date_to}
             onOpenInvoice={(id) => openDetail({ id } as InvoiceRecord)}
             onEditInvoice={canEditInvoice ? (id, r) => handleEditInvoice(

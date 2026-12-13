@@ -77,6 +77,7 @@ interface Props {
   kind: PaymentsLogKind;
   partyId?: number | null;
   repId?: number | null;
+  family?: string | null;
   dateFrom?: string | null;
   dateTo?: string | null;
   onOpenInvoice?: (id: number, row: PaymentRow) => void;
@@ -88,7 +89,7 @@ interface Props {
 }
 
 export default function PaymentsLogPanel({
-  kind, partyId, repId, dateFrom, dateTo, onOpenInvoice, onEditInvoice, onDeleteInvoice,
+  kind, partyId, repId, family, dateFrom, dateTo, onOpenInvoice, onEditInvoice, onDeleteInvoice,
   onEditVoucher, controlSlot, onTotals,
 }: Props) {
   const cfg = PAYMENTS_LOGS[kind];
@@ -109,6 +110,7 @@ export default function PaymentsLogPanel({
         params: {
           [cfg.partyParam]: partyId ?? undefined,
           rep_id: repId ?? undefined,
+          family: family || undefined,
           date_from: dateFrom || undefined,
           date_to: dateTo || undefined,
           limit: 2000,
@@ -132,7 +134,7 @@ export default function PaymentsLogPanel({
     }
   };
 
-  useEffect(() => { load(); }, [kind, partyId, repId, dateFrom, dateTo]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [kind, partyId, repId, family, dateFrom, dateTo]); // eslint-disable-line react-hooks/exhaustive-deps
   useLiveRefresh(cfg.live, () => load(true));
 
   const openVoucher = async (r: PaymentRow) => {

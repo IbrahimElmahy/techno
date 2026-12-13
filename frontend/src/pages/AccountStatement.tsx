@@ -252,10 +252,13 @@ export default function AccountStatement() {
   const grouped = subject === 'account' && !accountId && !!mainKey;
 
   useLiveRefresh(REPORT_TOPICS, () => { load({ keep: true }); });
+  const loadSeq = useRef(0);
   const load = async (opts?: { keep?: boolean }) => {
+    const my = ++loadSeq.current;
+    const put = (v: StatementOut | null) => { if (my === loadSeq.current) setStatement(v); };
     if (!opts?.keep) setExpandedKeys([]);
     if (subject === 'account') {
-      if (!accountId && !mainKey) { setStatement(null); return; }
+      if (!accountId && !mainKey) { put(null); return; }
       if (!accountId && !accountsReady) return;
       setLoading(true);
       try {
@@ -273,22 +276,22 @@ export default function AccountStatement() {
           const { roots, group } = rootsOf(mainKey!);
           const ids = [...new Set([...roots, ...(group
             ? accounts.filter((a: any) => a.owner_group === group).map((a: any) => a.id) : [])])];
-          if (!ids.length) { setStatement(null); return; }
+          if (!ids.length) { put(null); return; }
           params.root_ids = ids;
           res = await api.get('/api/v1/accounts-group/statement', {
             params, paramsSerializer: { indexes: null },
           });
           if (!roots.length && group) res = { ...res, data: { ...res.data, account_name: group } };
         }
-        setStatement(res.data);
+        put(res.data);
       } catch (err: any) {
         message.error(err?.response?.data?.detail?.message || 'تعذر تحميل كشف الحساب');
-        setStatement(null);
-      } finally { setLoading(false); }
+        put(null);
+      } finally { if (my === loadSeq.current) setLoading(false); }
       return;
     }
 
-    if (!itemId) { setStatement(null); return; }
+    if (!itemId) { put(null); return; }
     setLoading(true);
     try {
       const params: any = {};
@@ -303,7 +306,7 @@ export default function AccountStatement() {
       }
       const res = await api.get(`/api/v1/items/${itemId}/card`, { params });
       const d = res.data || {};
-      setStatement({
+      put({
         account_id: itemId,
         account_name: `${d.item_name ?? ''}`,
         opening_balance: d.opening_balance ?? '0',
@@ -329,8 +332,8 @@ export default function AccountStatement() {
       });
     } catch (err: any) {
       message.error(err?.response?.data?.detail?.message || 'تعذر تحميل كشف الصنف');
-      setStatement(null);
-    } finally { setLoading(false); }
+      put(null);
+    } finally { if (my === loadSeq.current) setLoading(false); }
   };
 
   useEffect(() => { load(); }, [subject, accountId, mainKey, itemId, warehouseId, range,
