@@ -27,7 +27,7 @@ interface MatLine { key: number; item_id: number; quantity: number | null; wareh
 interface ProdLine {
   key: number; product_id?: number; quantity: number | null; warehouse_id?: number;
   bom_id?: number | null; materials: MatLine[]; loading?: boolean; noRecipe?: boolean;
-  unit_fee?: number | null;
+  unit_fee?: number | null; plannedFor?: string;
 }
 interface POProduct { id: number; item_id: number; warehouse_id: number | null; quantity: string; total_cost: string; unit_cost: string; bom_id?: number | null; unit_fee?: string }
 interface POMaterial { id: number; product_line_id: number | null; item_id: number; warehouse_id: number | null; quantity: string; line_cost: string; waste_quantity?: string }
@@ -142,7 +142,7 @@ export default function RatioProduction() {
 
   const plan = async (key: number, productId?: number, quantity?: number | null) => {
     if (!productId || !quantity || quantity <= 0) {
-      setLines((p) => p.map((l) => (l.key === key ? { ...l, materials: [], noRecipe: false } : l)));
+      setLines((p) => p.map((l) => (l.key === key ? { ...l, materials: [], noRecipe: false, plannedFor: undefined } : l)));
       return;
     }
     setLines((p) => p.map((l) => (l.key === key ? { ...l, loading: true } : l)));
@@ -155,6 +155,7 @@ export default function RatioProduction() {
         const keptWaste = new Map(l.materials.map((m) => [m.item_id, m.waste]));
         return {
           ...l, loading: false, bom_id: r.data.bom_id, noRecipe: !mats.length,
+          plannedFor: `${productId}:${quantity}`,
           materials: mats.map((m) => ({
             key: nextKey(), item_id: m.item_id, quantity: Number(m.quantity),
             warehouse_id: kept.get(m.item_id) ?? (external ? subWh : undefined)
@@ -168,6 +169,11 @@ export default function RatioProduction() {
       setLines((p) => p.map((l) => (l.key === key ? { ...l, loading: false } : l)));
       message.error(e?.response?.data?.detail?.message || 'تعذر حساب الخامات');
     }
+  };
+
+  const replan = (l: ProdLine) => {
+    if (l.plannedFor === `${l.product_id}:${l.quantity}`) return;
+    plan(l.key, l.product_id, l.quantity);
   };
 
   const setLine = (key: number, patch: Partial<ProdLine>) => setLines((p) => p.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -205,6 +211,7 @@ export default function RatioProduction() {
       key: nextKey(), product_id: p.item_id, quantity: Number(p.quantity),
       warehouse_id: p.warehouse_id ?? undefined, bom_id: p.bom_id ?? null,
       unit_fee: p.unit_fee != null ? Number(p.unit_fee) : null,
+      plannedFor: `${p.item_id}:${Number(p.quantity)}`,
       materials: o.materials.filter((m) => m.product_line_id === p.id).map((m) => ({
         key: nextKey(), item_id: m.item_id, quantity: Number(m.quantity),
         warehouse_id: m.warehouse_id ?? undefined,
@@ -212,7 +219,6 @@ export default function RatioProduction() {
       })),
     }));
     setLines(loaded);
-    loaded.forEach((l) => plan(l.key, l.product_id, l.quantity));
     o.materials.forEach((m) => { if (m.warehouse_id) ensureStock(m.warehouse_id); });
     setViewId(null);
     setEntryOpen(true);
@@ -424,8 +430,8 @@ export default function RatioProduction() {
                 { title: 'الكمية', width: 140, render: (_: unknown, l: ProdLine) => (
                   <InputNumber style={{ width: '100%' }} value={l.quantity} placeholder="—" keyboard={false}
                     onChange={(v) => setLine(l.key, { quantity: v as number | null })}
-                    onBlur={() => plan(l.key, l.product_id, l.quantity)}
-                    onPressEnter={() => plan(l.key, l.product_id, l.quantity)} />) },
+                    onBlur={() => replan(l)}
+                    onPressEnter={() => replan(l)} />) },
                 { title: 'مخزن الإنتاج', width: 200, render: (_: unknown, l: ProdLine) => (
                   <Select allowClear style={{ width: '100%' }} placeholder={outWh ? whName(outWh) : 'مخزن المستند'}
                     value={l.warehouse_id} options={whOptions} onChange={(v: number) => setLine(l.key, { warehouse_id: v })} />) },
