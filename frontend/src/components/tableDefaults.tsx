@@ -82,7 +82,10 @@ function withControlled(cols: any[] | undefined, filters: Filters, sorter: Sorte
       n = { ...n, filteredValue: filters?.[k] ?? null };
     }
     if (c.sorter && !pageSorts) {
-      n = { ...n, sortOrder: sorter && sorter.key === k ? sorter.order : null };
+      n = { ...n, sortOrder: sorter ? (sorter.key === k ? sorter.order : null) : (c.defaultSortOrder ?? null) };
+      if (c.defaultSortOrder && !c.sortDirections) {
+        n = { ...n, sortDirections: c.defaultSortOrder === 'descend' ? ['descend', 'ascend'] : ['ascend', 'descend'] };
+      }
     }
     return n;
   });

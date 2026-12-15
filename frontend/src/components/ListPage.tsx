@@ -79,7 +79,7 @@ export default function ListPage<K extends string = string>({
         {actions && <Space className="sl-actions" size={6} wrap>{actions}</Space>}
       </div>
 
-      {summary && <div className={`sl-summary${compact ? ' is-compact' : ''}`}>{summary}</div>}
+      {summary && <div className={`sl-summary${compact !== false ? ' is-compact' : ''}`}>{summary}</div>}
 
       {filters && <div className="sl-filters">{filters}</div>}
 

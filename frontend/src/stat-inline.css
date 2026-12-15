@@ -1,0 +1,16 @@
+.ant-statistic {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.ant-statistic .ant-statistic-title {
+  margin-bottom: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.ant-statistic .ant-statistic-content {
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
