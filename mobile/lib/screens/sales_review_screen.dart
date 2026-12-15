@@ -15,6 +15,7 @@ import 'bonus_invoice_screen.dart';
 import '../services/app_updater.dart';
 import '../services/auto_sync.dart';
 import '../services/task_progress.dart';
+import '../widgets/invoice_sync_picker.dart';
 
 class SalesReviewScreen extends StatefulWidget {
   const SalesReviewScreen({super.key, this.embedded = false, this.withReceipts = false});
@@ -142,11 +143,14 @@ class _SalesReviewScreenState extends State<SalesReviewScreen> {
   }
 
   Future<void> _push() async {
+    final picked = await pickInvoicesToSync(context);
+    if (picked == null || !mounted) return;
     setState(() => _pushing = true);
     final tr = TaskTracker.instance;
     tr.start(BgTask.upload, 'جارٍ رفع الفواتير…');
     try {
-      final n = await ApiClient.instance.pushSaleInvoices(
+      final n = picked.isEmpty ? 0 : await ApiClient.instance.pushSaleInvoices(
+          only: picked,
           onProgress: (done, total) => tr.update(
               BgTask.upload, 'جارٍ رفع الفواتير ${done + 1}/$total',
               progress: total == 0 ? null : done / total));

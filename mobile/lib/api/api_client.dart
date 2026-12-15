@@ -530,8 +530,15 @@ class ApiClient {
     await LocalDb.instance.setKv('last_sales_pull', DateTime.now().toIso8601String());
   }
 
-  Future<int> pushSaleInvoices({bool refreshStock = true, CountProgress? onProgress}) async {
-    final all = await LocalDb.instance.saleInvoices(synced: false);
+  Future<int> pushSaleInvoices(
+      {bool refreshStock = true, CountProgress? onProgress, Set<String>? only}) async {
+    final all = [
+      for (final r in await LocalDb.instance.saleInvoices(synced: false))
+        if (only == null ||
+            only.contains(r['client_uuid']) ||
+            ((r['is_bonus'] as int? ?? 0) == 1 && only.contains(r['bonus_for_client_uuid'])))
+          r,
+    ];
     final pending = [
       for (final r in all) if ((r['is_bonus'] as int? ?? 0) != 1) r,
       for (final r in all.reversed) if ((r['is_bonus'] as int? ?? 0) == 1) r,

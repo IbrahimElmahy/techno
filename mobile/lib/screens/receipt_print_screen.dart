@@ -335,6 +335,7 @@ class _ReceiptPrintScreenState extends State<ReceiptPrintScreen> {
                       style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
                 ),
             ],
+            if (hasFamily) ..._otherAccounts(byFamily, family, roll),
             if (notes.isNotEmpty) ...[
               pw.SizedBox(height: gap),
               pw.Text('البيان: $notes', style: const pw.TextStyle(fontSize: 10)),
@@ -362,6 +363,26 @@ class _ReceiptPrintScreenState extends State<ReceiptPrintScreen> {
     );
     return doc.save();
   }
+}
+
+List<pw.Widget> _otherAccounts(Map<String, double> byFamily, String? family, bool roll) {
+  final others = byFamily.entries.where((e) => e.key != family).toList();
+  if (others.isEmpty) return const [];
+  return [
+    pw.SizedBox(height: roll ? 5 : 8),
+    pw.Container(
+      padding: roll
+          ? const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 2)
+          : const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: pw.BoxDecoration(
+        border: pw.Border.all(width: 0.6, color: PdfColors.grey500),
+        borderRadius: pw.BorderRadius.circular(4),
+      ),
+      child: pw.Column(children: [
+        for (final e in others) _total('حساب ${e.key}', _money(e.value), big: true),
+      ]),
+    ),
+  ];
 }
 
 Map<String, double> _familyBalances(String? raw) {

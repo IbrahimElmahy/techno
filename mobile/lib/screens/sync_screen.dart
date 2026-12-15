@@ -4,6 +4,7 @@ import '../api/api_client.dart';
 import '../db/local_db.dart';
 import '../services/auto_sync.dart';
 import '../theme.dart';
+import '../widgets/invoice_sync_picker.dart';
 
 class SyncScreen extends StatefulWidget {
   const SyncScreen({super.key});
@@ -55,12 +56,14 @@ class _SyncScreenState extends State<SyncScreen> {
       };
 
   Future<void> _syncNow() async {
+    final picked = await pickInvoicesToSync(context);
+    if (picked == null || !mounted) return;
     setState(() {
       _busy = true;
       _status = 'جارٍ المزامنة...';
       _error = false;
     });
-    await AutoSync.instance.run();
+    await AutoSync.instance.run(onlyInvoices: picked);
     if (!mounted) return;
     setState(() {
       _busy = false;

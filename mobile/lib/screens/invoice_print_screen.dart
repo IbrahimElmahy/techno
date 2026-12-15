@@ -525,6 +525,7 @@ class _InvoicePrintScreenState extends State<InvoicePrintScreen> {
                 ]),
               ];
             })(),
+            if (!isBonus) ..._otherAccounts(prevByFamily, family, roll),
             if ((inv['notes'] as String?)?.isNotEmpty == true) ...[
               pw.SizedBox(height: gap),
               pw.Text('ملاحظات: ${inv['notes']}', style: const pw.TextStyle(fontSize: 10)),
@@ -583,6 +584,26 @@ pw.Widget _row(String label, String value) => pw.Padding(
         pw.Expanded(child: pw.Text(value, style: const pw.TextStyle(fontSize: 11))),
       ]),
     );
+
+List<pw.Widget> _otherAccounts(Map<String, double> byFamily, String? family, bool roll) {
+  final others = byFamily.entries.where((e) => e.key != family).toList();
+  if (others.isEmpty) return const [];
+  return [
+    pw.SizedBox(height: roll ? 5 : 8),
+    pw.Container(
+      padding: roll
+          ? const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 2)
+          : const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: pw.BoxDecoration(
+        border: pw.Border.all(width: 0.6, color: PdfColors.grey500),
+        borderRadius: pw.BorderRadius.circular(4),
+      ),
+      child: pw.Column(children: [
+        for (final e in others) _total('حساب ${e.key}', _money(e.value), big: true),
+      ]),
+    ),
+  ];
+}
 
 Map<String, double> _familyBalances(String? raw) {
   if (raw == null || raw.trim().isEmpty) return const {};

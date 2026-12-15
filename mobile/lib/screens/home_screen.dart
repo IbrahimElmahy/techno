@@ -6,6 +6,7 @@ import '../api/api_client.dart';
 import '../db/local_db.dart';
 import '../services/auto_sync.dart';
 import '../theme.dart';
+import '../widgets/invoice_sync_picker.dart';
 import '../widgets/session_drawer.dart';
 import 'coupon_custody_screen.dart';
 import 'coupon_receipt_screen.dart';
@@ -184,7 +185,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             SliverToBoxAdapter(child: _SyncBanner(onRetry: () {
-              AutoSync.instance.run();
+              AutoSync.instance.run(includeSales: false);
             })),
             SliverPadding(
               padding: const EdgeInsets.all(16),
@@ -411,7 +412,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 : null,
             onTap: () async {
               Navigator.pop(context);
-              await AutoSync.instance.run();
+              final picked = await pickInvoicesToSync(context);
+              if (picked == null) return;
+              await AutoSync.instance.run(onlyInvoices: picked);
               _refresh();
             },
           ),

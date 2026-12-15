@@ -50,7 +50,8 @@ class AutoSync extends ChangeNotifier {
     await run(includeSales: false);
   }
 
-  Future<void> run({bool includeSales = true}) async {
+  Future<void> run({bool includeSales = true, Set<String>? onlyInvoices}) async {
+    if (onlyInvoices != null && onlyInvoices.isEmpty) includeSales = false;
     if (_running && !includeSales) return;
     await _acquire();
     _set(AutoSyncState.running, 'جارٍ المزامنة...');
@@ -87,7 +88,8 @@ class AutoSync extends ChangeNotifier {
           (p) => ApiClient.instance.pushCouponReceipts(onProgress: p));
       final invoices = includeSales
           ? await step('جارٍ رفع الفواتير',
-              (p) => ApiClient.instance.pushSaleInvoices(refreshStock: false, onProgress: p))
+              (p) => ApiClient.instance.pushSaleInvoices(
+                  refreshStock: false, onProgress: p, only: onlyInvoices))
           : 0;
       final collected = await step(
           'جارٍ رفع التحصيلات', (p) => ApiClient.instance.pushReceipts(onProgress: p));
