@@ -68,6 +68,21 @@ def _resolver(db: Session, scope: str):
     return resolve
 
 
+def _side_count(r, pattern: str):
+    kind = func.coalesce(CouponReceiptLine.coupon_kind, r.declared_kind, "")
+    lines = (select(func.count(CouponReceiptLine.id))
+             .where(CouponReceiptLine.receipt_id == r.id, kind.like(pattern))
+             .scalar_subquery())
+    has_lines = (select(CouponReceiptLine.id)
+                 .where(CouponReceiptLine.receipt_id == r.id).exists())
+    return case((has_lines, lines),
+                (func.coalesce(r.declared_kind, "").like(pattern), r.coupon_count), else_=0)
+
+
+SIDES = (("gold", "%ذهب%"), ("silver", "%فض%"))
+WINDOWS = ("year", "prev_year", "period")
+
+
 def _receipt_groups(db, current, *, y0, y1, p0, p1, d0, d1):
     r = CouponReceipt
     in_year = and_(r.received_date >= y0, r.received_date <= y1)
@@ -82,7 +97,9 @@ def _receipt_groups(db, current, *, y0, y1, p0, p1, d0, d1):
                    (in_period, _receipt_value(r)),
                    else_=0)), 0),
                func.count(case((in_period, r.id))),
-               func.max(case((r.received_date <= d1, r.received_date)))),
+               func.max(case((r.received_date <= d1, r.received_date))),
+               *[func.coalesce(func.sum(case((win, _side_count(r, pat)), else_=0)), 0)
+                 for win in (in_year, in_prev, in_period) for _s, pat in SIDES]),
         CouponReceipt, current,
     ).where(receipt_counted(), or_(r.customer_id.is_not(None), r.notes.like(NOTE_MARK)))
     return db.execute(stmt.group_by(r.customer_id, case((r.customer_id.is_(None), r.notes)))).all()
@@ -107,6 +124,7 @@ def _blank(key, customer_id=None, name=None) -> dict:
             "customer_type": None, "governorate_id": None, "governorate": None, "markaz": None,
             "rep_id": None, "rep": None,
             "coupons_year": 0, "coupons_prev_year": 0, "coupons_period": 0,
+            **{f"coupons_{w}_{s}": 0 for w in WINDOWS for s, _p in SIDES},
             "coupon_value_period": Decimal(0), "receipts_period": 0,
             "visits_period": 0, "points_period": Decimal(0),
             "last_visit": None, "last_receipt": None, "points_balance": Decimal(0)}
@@ -152,7 +170,7 @@ def statement(
             rows[key] = _blank(key, name=name.strip())
         return rows[key]
 
-    for cid, notes, n_year, n_prev, n_period, value, docs, last in _receipt_groups(
+    for cid, notes, n_year, n_prev, n_period, value, docs, last, *sides in _receipt_groups(
             db, current, y0=y0, y1=y1, p0=p0, p1=p1, d0=d0, d1=d1):
         name = None if cid else _plumber_from_notes(notes)
         row = row_for(cid or resolve(name), name)
@@ -163,6 +181,8 @@ def statement(
         row["coupons_period"] += int(n_period or 0)
         row["coupon_value_period"] += Decimal(str(value or 0))
         row["receipts_period"] += int(docs or 0)
+        for i, (w, s) in enumerate((w, s) for w in WINDOWS for s, _p in SIDES):
+            row[f"coupons_{w}_{s}"] += int(sides[i] or 0)
         row["last_receipt"] = _later(row["last_receipt"], last)
 
     for cid, tech_name, visits, points, last in _visit_groups(db, current, d0=d0, d1=d1):
@@ -230,6 +250,8 @@ def statement(
         "coupons_year": sum(r["coupons_year"] for r in out),
         "coupons_prev_year": sum(r["coupons_prev_year"] for r in out),
         "coupons_period": sum(r["coupons_period"] for r in out),
+        **{f"coupons_{w}_{s}": sum(r[f"coupons_{w}_{s}"] for r in out)
+           for w in WINDOWS for s, _p in SIDES},
         "coupon_value_period": sum((r["coupon_value_period"] for r in out), Decimal(0)),
         "receipts_period": sum(r["receipts_period"] for r in out),
         "visits_period": sum(r["visits_period"] for r in out),

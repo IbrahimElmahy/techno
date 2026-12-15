@@ -141,6 +141,15 @@ def _collect_points(db, look, filters) -> list[dict]:
 _COUPON_STATUS = {"issued": "مصروف", "redeemed": "مستهلك", "voided": "ملغي"}
 
 
+def _side(kind) -> str | None:
+    k = str(kind or "")
+    if "ذهب" in k:
+        return "gold"
+    if "فض" in k:
+        return "silver"
+    return None
+
+
 def _collect_coupons(db, look, filters) -> list[dict]:
     date_from, date_to = filters["date_from"], filters["date_to"]
     types = {t.id: t.name for t in db.scalars(select(CouponType)).all()}
@@ -161,7 +170,8 @@ def _collect_coupons(db, look, filters) -> list[dict]:
             statement=_statement_of("coupons", coupon),
             counts=status != "voided",
             extra={"serial": coupon.serial,
-                   "points_consumed": coupon.points_consumed},
+                   "points_consumed": coupon.points_consumed,
+                   **_sides_of({_side(types.get(coupon.coupon_type_id, coupon.kind.value)): 1})},
         ))
     return rows
 
@@ -174,6 +184,15 @@ def _collect_coupon_receipts(db, look, filters) -> list[dict]:
                func.sum(func.coalesce(CouponReceiptLine.value, CouponReceipt.declared_value, 0)))
         .join(CouponReceipt, CouponReceipt.id == CouponReceiptLine.receipt_id)
         .group_by(CouponReceiptLine.receipt_id)).all())
+    kind_col = func.coalesce(CouponReceiptLine.coupon_kind, CouponReceipt.declared_kind, "")
+    per_kind: dict = {}
+    for rid, kind, n in db.execute(
+            select(CouponReceiptLine.receipt_id, kind_col, func.count(CouponReceiptLine.id))
+            .join(CouponReceipt, CouponReceipt.id == CouponReceiptLine.receipt_id)
+            .group_by(CouponReceiptLine.receipt_id, kind_col)).all():
+        side = _side(kind)
+        if side:
+            per_kind.setdefault(rid, {})[side] = per_kind.get(rid, {}).get(side, 0) + int(n)
     for receipt in db.scalars(select(CouponReceipt).where(receipt_counted())
                               .order_by(CouponReceipt.id.desc())).all():
         when = receipt.received_date or (
@@ -196,11 +215,17 @@ def _collect_coupon_receipts(db, look, filters) -> list[dict]:
                     else Decimal(str(receipt.declared_value or 0))
                     * Decimal(str(receipt.coupon_count or 0))),
             statement=_statement_of("coupon_receipts", receipt),
-            extra={"declared_value": str(receipt.declared_value or 0),
+            extra={**_sides_of(per_kind.get(receipt.id) or (
+                       {_side(receipt.declared_kind): int(receipt.coupon_count or 0)})),
+                   "declared_value": str(receipt.declared_value or 0),
                    "synced": receipt.client_uuid is not None,
                    "notes": receipt.notes},
         ))
     return rows
+
+
+def _sides_of(counts: dict) -> dict:
+    return {"gold": int(counts.get("gold", 0)), "silver": int(counts.get("silver", 0))}
 
 
 _VISIT_LABEL = {VisitKind.technician: "معاينة فني", VisitKind.regular: "زيارة عادية"}
@@ -361,6 +386,7 @@ def _group(rows: list[dict], group_by: str) -> list[dict]:
         bucket = buckets.setdefault(key, {
             "key": key, "label": row.get(label_field) or "— بدون —",
             "rows": 0, "counted": 0, "quantity": ZERO_QTY, "amount": ZERO,
+            "gold": 0, "silver": 0,
         })
         bucket["rows"] += 1
         if not row.get("counts", True):
@@ -368,8 +394,11 @@ def _group(rows: list[dict], group_by: str) -> list[dict]:
         bucket["counted"] += 1
         bucket["quantity"] += Decimal(row["quantity"])
         bucket["amount"] += Decimal(row["amount"])
+        bucket["gold"] += int(row.get("gold") or 0)
+        bucket["silver"] += int(row.get("silver") or 0)
     out = [{
         "key": b["key"], "label": b["label"], "rows": b["rows"], "counted": b["counted"],
+        "gold": b["gold"], "silver": b["silver"],
         "quantity": str(to_qty(b["quantity"])), "amount": str(to_money(b["amount"])),
     } for b in buckets.values()]
     if group_by == "month":
@@ -387,6 +416,8 @@ def _totals(rows: list[dict]) -> dict:
         "excluded": len(rows) - len(counted),
         "quantity": str(to_qty(sum((Decimal(r["quantity"]) for r in counted), ZERO_QTY))),
         "amount": str(to_money(sum((Decimal(r["amount"]) for r in counted), ZERO))),
+        "gold": sum(int(r.get("gold") or 0) for r in counted),
+        "silver": sum(int(r.get("silver") or 0) for r in counted),
     }
 
 

@@ -124,6 +124,15 @@ export default function TechnicianStatement() {
     setRange(yearRange(y));
   };
 
+  const pair = (label: string, field: string) => (['gold', 'silver'] as const).map((side) => {
+    const k = `${field}_${side}`;
+    return {
+      title: `${label} ${side === 'gold' ? 'ذهبي' : 'فضي'}`, dataIndex: k, key: k, align: 'left' as const,
+      sorter: (a: Row, b: Row) => Number((a as any)[k] || 0) - Number((b as any)[k] || 0),
+      render: (v: number) => num(v || 0),
+    };
+  });
+
   const columns = [
     { title: 'الاسم', dataIndex: 'name', key: 'name',
       render: (v: string, r: Row) => <a onClick={() => setOpen(r)}>{v}</a> },
@@ -133,12 +142,9 @@ export default function TechnicianStatement() {
     { title: 'المحافظة', dataIndex: 'governorate', key: 'governorate', render: (v: string | null) => v || '-' },
     { title: 'المركز', dataIndex: 'markaz', key: 'markaz', render: (v: string | null) => v || '-' },
     { title: 'المندوب', dataIndex: 'rep', key: 'rep', render: (v: string | null) => v || '-' },
-    { title: `كوبونات ${year}`, dataIndex: 'coupons_year', key: 'coupons_year', align: 'left' as const,
-      sorter: (a: Row, b: Row) => a.coupons_year - b.coupons_year, render: (v: number) => <b>{num(v)}</b> },
-    { title: `كوبونات ${year - 1}`, dataIndex: 'coupons_prev_year', key: 'coupons_prev_year', align: 'left' as const,
-      sorter: (a: Row, b: Row) => a.coupons_prev_year - b.coupons_prev_year, render: num },
-    { title: 'كوبونات الفترة', dataIndex: 'coupons_period', key: 'coupons_period', align: 'left' as const,
-      sorter: (a: Row, b: Row) => a.coupons_period - b.coupons_period, render: num },
+    ...pair(`كوبونات ${year}`, 'coupons_year'),
+    ...pair(`كوبونات ${year - 1}`, 'coupons_prev_year'),
+    ...pair('كوبونات الفترة', 'coupons_period'),
     { title: 'قيمة كوبونات الفترة', dataIndex: 'coupon_value_period', key: 'coupon_value_period', align: 'left' as const,
       sorter: (a: Row, b: Row) => Number(a.coupon_value_period) - Number(b.coupon_value_period), render: money },
     { title: 'أذون الاستلام', dataIndex: 'receipts_period', key: 'receipts_period', align: 'left' as const,
@@ -179,7 +185,8 @@ export default function TechnicianStatement() {
       ['الفترة', range ? `${range[0].format('YYYY-MM-DD')} — ${range[1].format('YYYY-MM-DD')}` : 'السنة كاملة'],
     ];
     printReport({ title: 'كشف حساب الفني', meta }, pc, rows, totals ? [
-      { label: `كوبونات ${year}`, value: num(totals.coupons_year) },
+      { label: `كوبونات ${year} ذهبي`, value: num((totals as any).coupons_year_gold || 0) },
+      { label: `كوبونات ${year} فضي`, value: num((totals as any).coupons_year_silver || 0) },
       { label: 'قيمة كوبونات الفترة', value: money(totals.coupon_value_period) },
       { label: 'زيارات الفترة', value: num(totals.visits_period) },
       { label: 'نقاط الفترة', value: qty(totals.points_period) },
@@ -223,8 +230,10 @@ export default function TechnicianStatement() {
       </>)}
       summary={totals && (<>
         <ListStat label="عدد الفنيين" value={num(totals.technicians)} hint={`لهم حركة ${num(totals.active)}`} />
-        <ListStat label={`كوبونات ${year}`} value={num(totals.coupons_year)} tone="strong" />
-        <ListStat label={`كوبونات ${year - 1}`} value={num(totals.coupons_prev_year)} />
+        <ListStat label={`كوبونات ${year} ذهبي`} value={num((totals as any).coupons_year_gold || 0)} tone="strong" />
+        <ListStat label={`كوبونات ${year} فضي`} value={num((totals as any).coupons_year_silver || 0)} tone="strong" />
+        <ListStat label={`كوبونات ${year - 1} ذهبي`} value={num((totals as any).coupons_prev_year_gold || 0)} />
+        <ListStat label={`كوبونات ${year - 1} فضي`} value={num((totals as any).coupons_prev_year_silver || 0)} />
         <ListStat label="قيمة كوبونات الفترة" value={money(totals.coupon_value_period)} />
         <ListStat label="زيارات الفترة" value={num(totals.visits_period)} />
         <ListStat label="نقاط الفترة" value={qty(totals.points_period)} tone="info" />
@@ -320,8 +329,10 @@ function TechnicianDrawer({ row, year, params, onClose, onOpenCard }: {
       {row && (
         <Space direction="vertical" size={12} style={{ width: '100%' }}>
           <Space size={8} wrap>
-            {tile(`كوبونات ${year}`, num(row.coupons_year))}
-            {tile(`كوبونات ${year - 1}`, num(row.coupons_prev_year))}
+            {tile(`كوبونات ${year} ذهبي`, num((row as any).coupons_year_gold || 0))}
+            {tile(`كوبونات ${year} فضي`, num((row as any).coupons_year_silver || 0))}
+            {tile(`كوبونات ${year - 1} ذهبي`, num((row as any).coupons_prev_year_gold || 0))}
+            {tile(`كوبونات ${year - 1} فضي`, num((row as any).coupons_prev_year_silver || 0))}
             {tile('رصيد النقاط', qty(row.points_balance))}
             {data && tile(`الفترة ${data.date_from} — ${data.date_to}`,
               `${num(data.totals.coupons)} كوبون · ${num(data.totals.visits)} زيارة`)}

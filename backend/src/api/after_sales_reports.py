@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from src.auth import branch_scope
@@ -32,6 +32,14 @@ class CouponPartyRow(BaseModel):
     returned: int = 0
     outstanding: int = 0
     received: int = 0
+    issued_gold: int = 0
+    issued_silver: int = 0
+    returned_gold: int = 0
+    returned_silver: int = 0
+    outstanding_gold: int = 0
+    outstanding_silver: int = 0
+    received_gold: int = 0
+    received_silver: int = 0
     last_issue: date | None = None
     last_receipt: date | None = None
 
@@ -63,10 +71,28 @@ class RepVisitsRow(BaseModel):
     last_visit: date | None = None
 
 
+def _side(kind_col):
+    return case((kind_col.like("%ذهب%"), "gold"), (kind_col.like("%فض%"), "silver"),
+                else_="other")
+
+
+def _split(rows) -> dict:
+    out: dict = {}
+    for cid, side, n, last in rows:
+        e = out.setdefault(cid, {"n": 0, "gold": 0, "silver": 0, "last": None})
+        e["n"] += int(n or 0)
+        if side in ("gold", "silver"):
+            e[side] += int(n or 0)
+        if last is not None and (e["last"] is None or last > e["last"]):
+            e["last"] = last
+    return out
+
+
 def _issued_counts(db: Session, current: CurrentUser,
                    date_from: date | None, date_to: date | None):
+    side = _side(func.coalesce(CouponIssueLine.coupon_kind, CouponIssue.coupon_kind, ""))
     stmt = branch_scope.scope(
-        select(CouponIssue.customer_id, func.count(CouponIssueLine.id),
+        select(CouponIssue.customer_id, side, func.count(CouponIssueLine.id),
                func.max(CouponIssue.issue_date))
         .join(CouponIssueLine, CouponIssueLine.issue_id == CouponIssue.id),
         CouponIssue, current)
@@ -74,13 +100,14 @@ def _issued_counts(db: Session, current: CurrentUser,
         stmt = stmt.where(CouponIssue.issue_date >= date_from)
     if date_to:
         stmt = stmt.where(CouponIssue.issue_date <= date_to)
-    return db.execute(stmt.group_by(CouponIssue.customer_id)).all()
+    return _split(db.execute(stmt.group_by(CouponIssue.customer_id, side)).all())
 
 
 def _received_counts(db: Session, current: CurrentUser,
                      date_from: date | None, date_to: date | None):
+    side = _side(func.coalesce(CouponReceiptLine.coupon_kind, CouponReceipt.declared_kind, ""))
     stmt = branch_scope.scope(
-        select(CouponReceipt.customer_id, func.count(CouponReceiptLine.id),
+        select(CouponReceipt.customer_id, side, func.count(CouponReceiptLine.id),
                func.max(CouponReceipt.received_date))
         .join(CouponReceiptLine, CouponReceiptLine.receipt_id == CouponReceipt.id),
         CouponReceipt, current).where(receipt_counted())
@@ -88,13 +115,15 @@ def _received_counts(db: Session, current: CurrentUser,
         stmt = stmt.where(CouponReceipt.received_date >= date_from)
     if date_to:
         stmt = stmt.where(CouponReceipt.received_date <= date_to)
-    return db.execute(stmt.group_by(CouponReceipt.customer_id)).all()
+    return _split(db.execute(stmt.group_by(CouponReceipt.customer_id, side)).all())
 
 
 def _returned_against_issue(db: Session, current: CurrentUser,
                             date_from: date | None, date_to: date | None):
+    side = _side(func.coalesce(CouponReceiptLine.coupon_kind, CouponReceipt.declared_kind, ""))
     stmt = branch_scope.scope(
-        select(CouponIssue.customer_id, func.count(CouponReceiptLine.id))
+        select(CouponIssue.customer_id, side, func.count(CouponReceiptLine.id),
+               func.max(CouponIssue.issue_date))
         .join(CouponReceiptLine,
               CouponReceiptLine.coupon_issue_id == CouponIssue.id)
         .join(CouponReceipt, CouponReceipt.id == CouponReceiptLine.receipt_id)
@@ -104,16 +133,15 @@ def _returned_against_issue(db: Session, current: CurrentUser,
         stmt = stmt.where(CouponIssue.issue_date >= date_from)
     if date_to:
         stmt = stmt.where(CouponIssue.issue_date <= date_to)
-    return dict(db.execute(stmt.group_by(CouponIssue.customer_id)).all())
+    return _split(db.execute(stmt.group_by(CouponIssue.customer_id, side)).all())
 
 
 def _party_rows(db: Session, current: CurrentUser, *, customer_type: str | None,
                 date_from: date | None, date_to: date | None) -> list[CouponPartyRow]:
-    issued = {cid: (n, last) for cid, n, last in
-              _issued_counts(db, current, date_from, date_to)}
-    received = {cid: (n, last) for cid, n, last in
-                _received_counts(db, current, date_from, date_to)}
+    issued = _issued_counts(db, current, date_from, date_to)
+    received = _received_counts(db, current, date_from, date_to)
     returned = _returned_against_issue(db, current, date_from, date_to)
+    blank = {"n": 0, "gold": 0, "silver": 0, "last": None}
     ids = {c for c in (set(issued) | set(received)) if c}
     if not ids:
         return []
@@ -122,13 +150,18 @@ def _party_rows(db: Session, current: CurrentUser, *, customer_type: str | None,
         stmt = stmt.where(Customer.customer_type == customer_type)
     rows = []
     for c in db.scalars(stmt).all():
-        out_n, out_last = issued.get(c.id, (0, None))
-        in_n, in_last = received.get(c.id, (0, None))
-        back = returned.get(c.id, 0)
+        i = issued.get(c.id, blank)
+        r = received.get(c.id, blank)
+        b = returned.get(c.id, blank)
         rows.append(CouponPartyRow(
             customer_id=c.id, name=c.name, phone=c.phone,
-            issued=out_n, returned=back, outstanding=out_n - back,
-            received=in_n, last_issue=out_last, last_receipt=in_last))
+            issued=i["n"], returned=b["n"], outstanding=i["n"] - b["n"],
+            received=r["n"], last_issue=i["last"], last_receipt=r["last"],
+            issued_gold=i["gold"], issued_silver=i["silver"],
+            returned_gold=b["gold"], returned_silver=b["silver"],
+            outstanding_gold=i["gold"] - b["gold"],
+            outstanding_silver=i["silver"] - b["silver"],
+            received_gold=r["gold"], received_silver=r["silver"]))
     rows.sort(key=lambda r: (-r.outstanding, -r.received, -r.issued))
     return rows
 

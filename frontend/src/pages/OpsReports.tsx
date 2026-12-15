@@ -45,6 +45,7 @@ const POINT_SUBJECTS: Subject[] = ['points', 'inspections'];
 
 interface Totals {
   rows: number; counted: number; excluded: number; quantity: string; amount: string;
+  gold?: number; silver?: number;
 }
 interface Page { limit: number | null; offset: number; total_rows: number; truncated: boolean }
 
@@ -174,6 +175,11 @@ export default function OpsReports() {
             : groupBy === 'branch' ? 'الفرع'
               : groupBy === 'shop' ? 'محل الشراء' : 'الحالة';
 
+  const couponSubject = subject === 'coupons' || subject === 'coupon_receipts';
+  const sideColumns: any[] = (['gold', 'silver'] as const).map((side) => ({
+    title: side === 'gold' ? 'ذهبي' : 'فضي', dataIndex: side, key: side, align: 'left' as const,
+    ...numberColumn<any>((r) => r[side]), render: (v: number) => (v ? <b>{num(v)}</b> : '-'),
+  }));
   const detailColumns: any[] = isCheque ? [
     { title: 'رقم الشيك', dataIndex: 'cheque_number',
       ...textColumn(rows, (r: any) => r.cheque_number), render: (v: string) => <Tag>{v}</Tag> },
@@ -223,6 +229,7 @@ export default function OpsReports() {
       render: (v: string) => <Tag>{v}</Tag> },
     { title: 'التاريخ', dataIndex: 'date', ...dateColumn<any>((r) => r.date) },
     { title: 'النوع', dataIndex: 'kind', ...textColumn(rows, (r: any) => r.kind) },
+    ...sideColumns,
     { title: 'النقاط', dataIndex: 'points_consumed', align: 'left' as const,
       ...numberColumn<any>((r) => r.points_consumed) },
     { title: 'القيمة', dataIndex: 'amount', align: 'left' as const,
@@ -238,8 +245,7 @@ export default function OpsReports() {
     { title: 'التاريخ', dataIndex: 'date', ...dateColumn<any>((r) => r.date) },
     { title: 'المندوب', dataIndex: 'rep', ...textColumn(rows, (r: any) => r.rep) },
     { title: 'النوع', dataIndex: 'kind', ...textColumn(rows, (r: any) => r.kind) },
-    { title: 'العدد', dataIndex: 'quantity', align: 'left' as const,
-      ...numberColumn<any>((r) => r.quantity), render: (v: string) => <b>{num(v)}</b> },
+    ...sideColumns,
     { title: 'القيمة', dataIndex: 'amount', align: 'left' as const,
       ...numberColumn<any>((r) => r.amount), render: (v: string) => money(v) },
   ] : subject === 'orders' ? [
@@ -283,8 +289,9 @@ export default function OpsReports() {
         render: (v: number, r: any) => (r.counted === v
           ? v
           : <span>{v} <Tag color="orange">{v - r.counted} ملغي</Tag></span>) },
-      { title: points ? 'النقاط' : 'العدد', dataIndex: 'quantity', align: 'left' as const,
-        ...numberColumn<any>((r) => r.quantity), render: (v: string) => num(v) },
+      ...(couponSubject ? sideColumns : [
+        { title: points ? 'النقاط' : 'العدد', dataIndex: 'quantity', align: 'left' as const,
+          ...numberColumn<any>((r) => r.quantity), render: (v: string) => num(v) }]),
       { title: 'المبلغ', dataIndex: 'amount', align: 'left' as const,
         ...numberColumn<any>((r) => r.amount),
         render: (v: string) => <b style={{ color: '#0B5CA8' }}>{money(v)}</b> },
@@ -344,7 +351,9 @@ export default function OpsReports() {
     const lines: PrintTotal[] = totals
       ? [
         { label: 'عدد السطور', value: totals.rows },
-        { label: points ? 'إجمالي النقاط' : 'الإجمالي (عدد)', value: num(totals.quantity) },
+        ...(couponSubject
+          ? [{ label: 'ذهبي', value: num(totals.gold || 0) }, { label: 'فضي', value: num(totals.silver || 0) }]
+          : [{ label: points ? 'إجمالي النقاط' : 'الإجمالي (عدد)', value: num(totals.quantity) }]),
         { label: 'الإجمالي (مبلغ)', value: money(totals.amount) },
       ]
       : [];
@@ -374,6 +383,8 @@ export default function OpsReports() {
       excluded: shown.length - counted.length,
       quantity: String(counted.reduce((s2, r) => s2 + Number(r.quantity || 0), 0)),
       amount: String(counted.reduce((s2, r) => s2 + Number(r.amount || 0), 0)),
+      gold: counted.reduce((s2, r) => s2 + Number(r.gold || 0), 0),
+      silver: counted.reduce((s2, r) => s2 + Number(r.silver || 0), 0),
     } as Totals;
   })() : totals;
   const footer = shownTotals && canSeeStats ? (
@@ -382,7 +393,10 @@ export default function OpsReports() {
         عدد السطور: <b>{shownTotals.rows.toLocaleString(numeralsLocale())}</b>
         {shownTotals.excluded ? <span style={{ color: '#d48806' }}> ({shownTotals.excluded} ملغي)</span> : null}
       </span>
-      <span>{points ? 'إجمالي النقاط' : 'العدد'}: <b>{num(shownTotals.quantity)}</b></span>
+      {couponSubject ? (<>
+        <span>ذهبي: <b>{num(shownTotals.gold || 0)}</b></span>
+        <span>فضي: <b>{num(shownTotals.silver || 0)}</b></span>
+      </>) : <span>{points ? 'إجمالي النقاط' : 'العدد'}: <b>{num(shownTotals.quantity)}</b></span>}
       <span>إجمالي المبلغ: <b>{money(shownTotals.amount)}</b></span>
     </span>
   ) : null;

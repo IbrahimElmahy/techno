@@ -27,6 +27,14 @@ interface PartyRow {
   returned: number;
   outstanding: number;
   received: number;
+  issued_gold: number;
+  issued_silver: number;
+  returned_gold: number;
+  returned_silver: number;
+  outstanding_gold: number;
+  outstanding_silver: number;
+  received_gold: number;
+  received_silver: number;
   last_issue: string | null;
   last_receipt: string | null;
 }
@@ -99,18 +107,41 @@ export default function AfterSalesReports() {
 
   const openCard = (id: number | null) => { if (id) navigate(`/customers/${id}`); };
 
+  const couponTotals = (cols: any[], list: any[]) => {
+    const shown = (cols || []).filter((c) => !c.hidden);
+    return (
+      <Table.Summary.Row className="auto-total">
+        {shown.map((c, i) => {
+          const k = String(c.dataIndex ?? '');
+          const sumUp = /_(gold|silver)$/.test(k);
+          return (
+            <Table.Summary.Cell key={c.key ?? i} index={i} align={c.align}>
+              {i === 0 ? <b>الإجمالي</b> : sumUp ? <b>{num(sum(list, k))}</b> : null}
+            </Table.Summary.Cell>
+          );
+        })}
+      </Table.Summary.Row>
+    );
+  };
+
+  const pair = (label: string, field: string, render: (v: number) => React.ReactNode) => (
+    (['gold', 'silver'] as const).map((side) => {
+      const k = `${field}_${side}` as keyof PartyRow;
+      return {
+        title: `${label} ${side === 'gold' ? 'ذهبي' : 'فضي'}`, dataIndex: k, key: k, width: 100,
+        sorter: (a: PartyRow, b: PartyRow) => Number(a[k] || 0) - Number(b[k] || 0),
+        render: (v: number) => render(Number(v || 0)),
+      };
+    }));
+
   const plumberColumns = [
     { title: 'الفني', dataIndex: 'name', key: 'name', ellipsis: true,
       render: (v: string, r: PartyRow) => (
         <a onClick={() => openCard(r.customer_id)}>{v}</a>) },
     { title: 'الهاتف', dataIndex: 'phone', key: 'phone', width: 130,
       render: (v: string | null) => v || '-' },
-    { title: 'المُعاد', dataIndex: 'received', key: 'received', width: 100,
-      sorter: (a: PartyRow, b: PartyRow) => a.received - b.received,
-      render: (v: number) => <b>{num(v)}</b> },
-    { title: 'المصروف له', dataIndex: 'issued', key: 'issued', width: 100,
-      sorter: (a: PartyRow, b: PartyRow) => a.issued - b.issued,
-      render: (v: number) => (v ? num(v) : '-') },
+    ...pair('المُعاد', 'received', (v) => <b>{num(v)}</b>),
+    ...pair('المصروف له', 'issued', (v) => (v ? num(v) : '-')),
     { title: 'آخر استلام', dataIndex: 'last_receipt', key: 'last_receipt', width: 120,
       render: (v: string | null) => v || '-' },
   ];
@@ -121,16 +152,10 @@ export default function AfterSalesReports() {
         <a onClick={() => openCard(r.customer_id)}>{v}</a>) },
     { title: 'الهاتف', dataIndex: 'phone', key: 'phone', width: 130,
       render: (v: string | null) => v || '-' },
-    { title: 'المصروف له', dataIndex: 'issued', key: 'issued', width: 110,
-      sorter: (a: PartyRow, b: PartyRow) => a.issued - b.issued,
-      render: (v: number) => num(v) },
-    { title: 'المُعاد', dataIndex: 'returned', key: 'returned', width: 100,
-      sorter: (a: PartyRow, b: PartyRow) => a.returned - b.returned,
-      render: (v: number) => num(v) },
-    { title: 'المتبقي لديه', dataIndex: 'outstanding', key: 'outstanding', width: 110,
-      sorter: (a: PartyRow, b: PartyRow) => a.outstanding - b.outstanding,
-      render: (v: number) => (
-        <Tag color={v > 0 ? 'orange' : 'green'}>{num(v)}</Tag>) },
+    ...pair('المصروف له', 'issued', (v) => num(v)),
+    ...pair('المُعاد', 'returned', (v) => num(v)),
+    ...pair('المتبقي لديه', 'outstanding', (v) => (
+      <Tag color={v > 0 ? 'orange' : 'green'}>{num(v)}</Tag>)),
     { title: 'آخر صرف', dataIndex: 'last_issue', key: 'last_issue', width: 120,
       render: (v: string | null) => v || '-' },
   ];
@@ -272,6 +297,8 @@ export default function AfterSalesReports() {
         size="small" loading={loading} dataSource={cur.filter.filtered}
         {...({ onShownRows: setShown } as {})}
         columns={cur.cols.columns} tableLayout="fixed"
+        {...(tabKey === 'plumbers' || tabKey === 'distributors'
+          ? { summary: () => couponTotals(cur.cols.columns, base(cur.filter)) } : {})}
         pagination={{
           defaultPageSize: PAGE_SIZE, showSizeChanger: true, locale: { items_per_page: '' },
           showTotal: () => footer,
