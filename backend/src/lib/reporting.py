@@ -152,6 +152,23 @@ def production_consumption(db: Session, *, date_from=None, date_to=None, period=
         total = to_money(o.total_cost) if done else to_money(mat_cost + res_cost)
         first = o.products[0].item_id if o.products else None
         pname = names.get(first, "") + (f" +{len(o.products) - 1}" if len(o.products) > 1 else "")
+        if product_id is not None:
+            lines = [p for p in o.products if p.item_id == product_id]
+            ids = {p.id for p in lines}
+            pool = o.materials if done else issued
+            mine = (pool if len(lines) == len(o.products)
+                    else [m for m in pool if m.product_line_id in ids])
+            produced = to_qty(sum((to_qty(p.quantity if done else p.received_quantity)
+                                   for p in lines), ZERO))
+            consumed = to_qty(sum((to_qty(m.quantity) for m in mine), ZERO))
+            if done:
+                mat_cost = to_money(sum((to_money(p.material_cost) for p in lines), ZERO))
+                res_cost = to_money(sum((to_money(p.expense_amount) for p in lines), ZERO))
+                total = to_money(sum((to_money(p.total_cost) for p in lines), ZERO))
+            else:
+                mat_cost = to_money(sum((to_money(m.line_cost) for m in mine), ZERO))
+                total = to_money(mat_cost + res_cost)
+            first, pname = product_id, names.get(product_id, "")
         rows.append({
             "id": o.id, "document_number": o.document_number,
             "product_id": first, "product_name": pname,

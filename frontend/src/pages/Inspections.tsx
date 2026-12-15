@@ -1,5 +1,5 @@
 import { allRows } from '../components/tableDefaults';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { PAGE_SIZE_OPTIONS } from '../utils/pagination';
 import { searchFilter, searchRank, sortByName } from '../utils/arabicSort';
 import {
@@ -236,6 +236,22 @@ const Inspections: React.FC<{ fixedKind?: 'technician' | 'regular' }> = ({ fixed
       .then((r) => setUsers(sortByName(r.data || [], (u) => u.full_name || u.username)))
       .catch(() => setUsers([]));
   }, []);
+
+  const [repIds, setRepIds] = useState<number[] | null>(null);
+  const rangeFrom = range?.[0]?.format('YYYY-MM-DD');
+  const rangeTo = range?.[1]?.format('YYYY-MM-DD');
+  useEffect(() => {
+    const params: Record<string, string> = {};
+    if (kind) params.visit_kind = kind;
+    if (rangeFrom) params.date_from = rangeFrom;
+    if (rangeTo) params.date_to = rangeTo;
+    api.get('/api/v1/inspections/rep-ids', { params })
+      .then((r) => setRepIds(r.data?.ids ?? null))
+      .catch(() => setRepIds(null));
+  }, [kind, rangeFrom, rangeTo]);
+  const repChoices = useMemo(() => (repIds
+    ? users.filter((u) => repIds.includes(u.id) || u.id === repId)
+    : users), [users, repIds, repId]);
 
   const repName = (id: number) => {
     const u = users.find((x) => x.id === id);
@@ -681,7 +697,7 @@ const Inspections: React.FC<{ fixedKind?: 'technician' | 'regular' }> = ({ fixed
             showSearch
             value={repId}
             onChange={setRepId}
-            options={users.map((u) => ({ value: u.id, label: u.full_name || u.username }))} filterOption={searchFilter} filterSort={searchRank}/>
+            options={repChoices.map((u) => ({ value: u.id, label: u.full_name || u.username }))} filterOption={searchFilter} filterSort={searchRank}/>
           {!isVisits && (<>
           <Select
             placeholder="حالة الشهادة"

@@ -328,6 +328,27 @@ class InspectionSummaryOut(BaseModel):
     accepted_points: Decimal
 
 
+@router.get("/rep-ids", response_model=dict)
+def inspection_rep_ids(
+    visit_kind: VisitKind | None = Query(default=None),
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    current: CurrentUser = Depends(require_capability(CAP_INSPECTION_READ)),
+    db: Session = Depends(get_db),
+) -> dict:
+    from src.models.inspection import Inspection
+
+    stmt = branch_scope.scope(
+        select(Inspection.rep_user_id).distinct(), Inspection, current)
+    if visit_kind is not None:
+        stmt = stmt.where(Inspection.visit_kind == visit_kind)
+    if date_from is not None:
+        stmt = stmt.where(Inspection.inspection_date >= date_from)
+    if date_to is not None:
+        stmt = stmt.where(Inspection.inspection_date <= date_to)
+    return {"ids": sorted(i for i in db.scalars(stmt).all() if i is not None)}
+
+
 @router.get("/summary", response_model=InspectionSummaryOut)
 def get_inspections_summary(
     visit_kind: VisitKind | None = Query(default=None),
