@@ -17,12 +17,13 @@ from src.models.warehouse import Warehouse
 
 ENTRY_TYPE = "inventory"
 MOVEMENT_DOCS = ("stock_transfer", "stock_permit", "stock_count", "manufacturing_order",
-                 "production_order", "production_transfer", "wastage")
+                 "production_order", "production_transfer", "wastage", "gift_issue")
 PRODUCTION_DOCS = ("manufacturing_order", "production_order")
 DOC_LABEL = {
     "stock_transfer": "تحويل مخزني", "stock_permit": "إذن مخزني", "stock_count": "جرد",
     "manufacturing_order": "تصنيع", "production_order": "أمر تشغيل",
     "production_transfer": "تحويل للتشغيل", "wastage": "هالك",
+    "gift_issue": "إذن صرف هدايا",
 }
 
 

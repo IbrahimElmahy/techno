@@ -58,7 +58,11 @@ class TechnicianVisitsRow(BaseModel):
     name: str
     customer_id: int | None = None
     visits: int = 0
+    inspections: int = 0
+    repairs: int = 0
     points: Decimal = ZERO
+    spent: Decimal = ZERO
+    remaining: Decimal = ZERO
     last_visit: date | None = None
 
 
@@ -241,7 +245,9 @@ def inspections_by_technician(
     stmt = branch_scope.scope(
         select(Inspection.technician_name, func.count(Inspection.id),
                func.coalesce(func.sum(Inspection.total_points), 0),
-               func.max(Inspection.inspection_date)),
+               func.max(Inspection.inspection_date),
+               func.count(case((Inspection.visit_type.like("%مرم%"), Inspection.id))),
+               func.max(Inspection.technician_customer_id)),
         Inspection, current).where(Inspection.technician_name.isnot(None),
                                    inspection_points.counted_visit())
     if date_from:
@@ -253,9 +259,30 @@ def inspections_by_technician(
     rows = db.execute(stmt.group_by(Inspection.technician_name)).all()
     ids = {c.name: c.id for c in db.scalars(
         select(Customer).where(Customer.customer_type == "plumber")).all()}
-    out = [TechnicianVisitsRow(name=name, customer_id=ids.get(name), visits=n,
-                               points=Decimal(str(pts or 0)), last_visit=last)
-           for name, n, pts, last in rows]
+    from src.services import gift_issue_service
+
+    spent = gift_issue_service.spent_by_technician(
+        db, date_from=date_from, date_to=date_to,
+        branch_id=branch_scope.visible_branch_id(current))
+    out = []
+    charged: set[int] = set()
+    for name, n, pts, last, repairs, tech_id in rows:
+        cid = tech_id or ids.get(name)
+        total = Decimal(str(pts or 0))
+        gone = spent.get(cid, ZERO) if cid and cid not in charged else ZERO
+        if cid:
+            charged.add(cid)
+        out.append(TechnicianVisitsRow(
+            name=name, customer_id=cid, visits=n, inspections=n - int(repairs or 0),
+            repairs=int(repairs or 0), points=total, spent=gone, remaining=total - gone,
+            last_visit=last))
+    if not rep_id:
+        idle = [cid for cid in spent if cid not in charged]
+        if idle:
+            for c in db.scalars(select(Customer).where(Customer.id.in_(idle))).all():
+                out.append(TechnicianVisitsRow(
+                    name=c.name, customer_id=c.id, spent=spent[c.id],
+                    remaining=-spent[c.id]))
     out.sort(key=lambda r: -r.visits)
     return out
 

@@ -5,7 +5,7 @@ import {
 } from 'antd';
 import { BarChartOutlined, SearchOutlined, ClearOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
-import { Dayjs } from 'dayjs';
+import dayjs, { Dayjs } from 'dayjs';
 import { api } from '../api/client';
 import { useTableColumns } from '../components/ColumnSettings';
 import { useListFilter } from '../components/ListToolbar';
@@ -43,7 +43,11 @@ interface TechRow {
   name: string;
   customer_id: number | null;
   visits: number;
+  inspections: number;
+  repairs: number;
   points: string;
+  spent: string;
+  remaining: string;
   last_visit: string | null;
 }
 
@@ -62,7 +66,7 @@ const pts = (v: any) => Number(v || 0).toLocaleString(numeralsLocale(), { maximu
 export default function AfterSalesReports() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useQueryTab('plumbers');
-  const [range, setRange] = useState<[Dayjs, Dayjs] | null>(null);
+  const [range, setRange] = useState<[Dayjs, Dayjs] | null>(() => [dayjs().startOf('year'), dayjs()]);
   const [loading, setLoading] = useState(false);
 
   const [plumbers, setPlumbers] = useState<PartyRow[]>([]);
@@ -164,12 +168,21 @@ export default function AfterSalesReports() {
     { title: 'الفني', dataIndex: 'name', key: 'name', ellipsis: true,
       render: (v: string, r: TechRow) => (
         r.customer_id ? <a onClick={() => openCard(r.customer_id)}>{v}</a> : v) },
-    { title: 'معاينات', dataIndex: 'visits', key: 'visits', width: 110,
-      sorter: (a: TechRow, b: TechRow) => a.visits - b.visits,
+    { title: 'معاينات', dataIndex: 'inspections', key: 'inspections', width: 120,
+      sorter: (a: TechRow, b: TechRow) => a.inspections - b.inspections,
       render: (v: number) => <b>{num(v)}</b> },
-    { title: 'النقاط', dataIndex: 'points', key: 'points', width: 130,
+    { title: 'مرمات', dataIndex: 'repairs', key: 'repairs', width: 110,
+      sorter: (a: TechRow, b: TechRow) => a.repairs - b.repairs,
+      render: (v: number) => num(v) },
+    { title: 'إجمالي النقاط', dataIndex: 'points', key: 'points', width: 150,
       sorter: (a: TechRow, b: TechRow) => Number(a.points) - Number(b.points),
       render: (v: string) => pts(v) },
+    { title: 'المنصرف', dataIndex: 'spent', key: 'spent', width: 120,
+      sorter: (a: TechRow, b: TechRow) => Number(a.spent) - Number(b.spent),
+      render: (v: string) => (Number(v) ? pts(v) : '-') },
+    { title: 'الباقي', dataIndex: 'remaining', key: 'remaining', width: 130,
+      sorter: (a: TechRow, b: TechRow) => Number(a.remaining) - Number(b.remaining),
+      render: (v: string) => <b>{pts(v)}</b> },
     { title: 'آخر معاينة', dataIndex: 'last_visit', key: 'last_visit', width: 120,
       render: (v: string | null) => v || '-' },
   ];
@@ -231,7 +244,9 @@ export default function AfterSalesReports() {
     },
     technicians: {
       label: 'الزيارات بنقاط الفني', rows: techs, filter: techFilter, cols: techCols,
-      stats: [['معاينات', num(sum(base(techFilter), 'visits'))], ['نقاط المعاينات', pts(sum(base(techFilter), 'points'))]],
+      stats: [['معاينات', num(sum(base(techFilter), 'inspections'))], ['مرمات', num(sum(base(techFilter), 'repairs'))],
+        ['إجمالي النقاط', pts(sum(base(techFilter), 'points'))], ['المنصرف', pts(sum(base(techFilter), 'spent'))],
+        ['الباقي', pts(sum(base(techFilter), 'remaining'))]],
     },
     reps: {
       label: 'زيارات المناديب', rows: reps, filter: repFilter, cols: repCols,

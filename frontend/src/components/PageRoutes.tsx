@@ -58,6 +58,7 @@ const OpsReports = lazy(() => import('../pages/OpsReports'));
 const Profitability = lazy(() => import('../pages/Profitability'));
 const Orders = lazy(() => import('../pages/Orders'));
 const CouponReceipts = lazy(() => import('../pages/CouponReceipts'));
+const GiftIssues = lazy(() => import('../pages/GiftIssues'));
 const CouponCustody = lazy(() => import('../pages/CouponCustody'));
 const AfterSalesReports = lazy(() => import('../pages/AfterSalesReports'));
 const InspectionPoints = lazy(() => import('../pages/InspectionPoints'));
@@ -192,6 +193,7 @@ export default function PageRoutes({ location }: { location?: string }) {
       <Route path="/profitability" element={<Profitability />} />
       <Route path="/orders" element={<Orders />} />
       <Route path="/coupon-receipts" element={<CouponReceipts />} />
+      <Route path="/gift-issues" element={<GiftIssues />} />
       <Route path="/coupon-custody" element={<CouponCustody />} />
       <Route path="/after-sales-reports" element={<AfterSalesReports />} />
       <Route path="/inspection-points" element={<InspectionPoints />} />

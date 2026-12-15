@@ -43,6 +43,7 @@ const BASE_TITLES: Record<string, string> = {
   '/employees': 'الموظفون والوظائف',
   '/orders': 'طلبات البيع والشراء',
   '/coupon-receipts': 'استلام الكوبونات',
+  '/gift-issues': 'إذن صرف هدايا',
   '/coupon-custody': 'تحميل كوبونات',
   '/after-sales-reports': 'تقارير المتابعة',
   '/inspection-points': 'تحليل أصناف المعاينات بالنقاط',

@@ -34,6 +34,8 @@ DOCS: tuple[DocSpec, ...] = (
             ("src.models.manufacturing", "ProductionOrder", "production_date")),
     DocSpec("inspection", "معاينة", (),
             ("src.models.inspection", "Inspection", "inspection_date")),
+    DocSpec("gift_issue", "إذن صرف هدايا", (),
+            ("src.models.gift_issue", "GiftIssue", "issue_date")),
     DocSpec("a5_opening", "رصيد أول المدة", ("opening",)),
     DocSpec("a5_opening_fix", "تصحيح رصيد أول المدة", ()),
     DocSpec("coupon", "كوبون", ()),

@@ -132,3 +132,4 @@ __all__ = [
     "FullReconcile", "PartialReconcile",
     "CouponCustody", "CouponCustodySerial",
 ]
+from src.models.gift_issue import GiftIssue, GiftIssueLine  # noqa: E402,F401

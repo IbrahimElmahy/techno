@@ -30,6 +30,7 @@ from src.api import (
     cost_centers,
     coupon_custody,
     coupon_receipts,
+    gift_issues,
     coupons,
     customers,
     employees,
@@ -250,6 +251,7 @@ def create_app() -> FastAPI:
     app.include_router(ops_reports.router, prefix=prefix)
     app.include_router(orders.router, prefix=prefix)
     app.include_router(coupon_receipts.router, prefix=prefix)
+    app.include_router(gift_issues.router, prefix=prefix)
     app.include_router(coupon_custody.router, prefix=prefix)
     app.include_router(after_sales_reports.router, prefix=prefix)
     app.include_router(attachments.router, prefix=prefix)
