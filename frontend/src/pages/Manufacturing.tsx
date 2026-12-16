@@ -1021,6 +1021,7 @@ function ProductionOrdersTab({
         planned_quantity: Number(done ? m.quantity : m.planned_quantity), quantity: Number(m.quantity),
         waste_quantity: Number(m.waste_quantity), stage: stageOf(m.stage),
         stageTouched: true,
+        warehouseTouched: true,
       })),
     })));
     setOpen(true);
