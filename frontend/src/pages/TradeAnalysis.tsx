@@ -62,7 +62,7 @@ const MEASURES = (side: Side, profit = true) => {
     { key: 'returns_value', title: 'المرتجعات', kind: 'money' },
     { key: 'returns_pct', title: 'نسبة المرتجع ٪', kind: 'pct' },
     { key: 'net_value', title: 'الصافي', kind: 'money', strong: true },
-    { key: 'avg_price', title: 'متوسط السعر', kind: 'money' },
+    { key: 'net_price', title: 'السعر بعد الخصم', kind: 'money' },
     ...(sales && profit ? [
       { key: 'cost', title: 'التكلفة', kind: 'money' },
       { key: 'profit', title: 'الربح', kind: 'money', strong: true },
@@ -84,6 +84,12 @@ const fmt = (kind: string, v: any) => {
   return Number(v).toLocaleString(numeralsLocale());
 };
 
+const netPrice = (o: Row): number | null => {
+  if (Number(o.sold_qty)) return Number(o.sales_value) / Number(o.sold_qty);
+  if (Number(o.returned_qty)) return Number(o.returns_value) / Number(o.returned_qty);
+  return null;
+};
+
 const shownTotals = (list: Row[], base: Row | null): Row => {
   const add = (k: string) => list.reduce((s, r) => s + Number(r[k] || 0), 0);
   const distinct = (k: string, fallback: string, only?: (r: Row) => boolean) => {
@@ -98,7 +104,7 @@ const shownTotals = (list: Row[], base: Row | null): Row => {
   o.discount = o.gross - o.sales_value;
   o.discount_pct = o.gross ? Math.round((o.discount / o.gross) * 10000) / 100 : 0;
   o.returns_pct = o.sales_value ? Math.round((o.returns_value / o.sales_value) * 10000) / 100 : 0;
-  o.avg_price = o.qty ? o.net_value / o.qty : 0;
+  o.net_price = netPrice(o) ?? 0;
   const costed = o.profit + o.cost;
   o.margin_pct = costed ? Math.round((o.profit / costed) * 10000) / 100 : 0;
   o.docs = distinct('document_id', 'docs', (r) => r.document_kind !== 'مردود');
@@ -243,7 +249,7 @@ export default function TradeAnalysis({ side: fixedSide }: { side?: Side }) {
 
   const groupedRows = useMemo(() => {
     if (!grouped) return rows;
-    const additive = measures.filter((m) => m.kind !== 'pct' && m.key !== 'avg_price').map((m) => m.key);
+    const additive = measures.filter((m) => m.kind !== 'pct' && m.key !== 'net_price').map((m) => m.key);
     const map = new Map<string, Row>();
     rows.forEach((r) => {
       const k = String(r.item_kind ?? '');
@@ -260,14 +266,14 @@ export default function TradeAnalysis({ side: fixedSide }: { side?: Side }) {
       ...g,
       discount_pct: Number(g.gross) ? Math.round((Number(g.discount) / Number(g.gross)) * 10000) / 100 : null,
       returns_pct: Number(g.sales_value) ? Math.round((Number(g.returns_value) / Number(g.sales_value)) * 10000) / 100 : null,
-      avg_price: Number(g.qty) ? Number(g.net_value) / Number(g.qty) : null,
+      net_price: netPrice(g),
       margin_pct: null,
     })).sort((a, b) => String(a.item_kind).localeCompare(String(b.item_kind), 'ar'));
   }, [grouped, rows, showProfit, side]);
 
   const measureColumns = measures.map((m) => ({
     title: m.title, dataIndex: m.key, key: m.key, align: 'left' as const,
-    total: m.kind === 'money' || m.kind === 'qty' || m.kind === 'int' ? undefined : false,
+    total: m.key !== 'net_price' && (m.kind === 'money' || m.kind === 'qty' || m.kind === 'int') ? undefined : false,
     render: (v: any) => {
       const t = fmt(m.kind, v);
       if (m.key === 'profit' && Number(v) < 0) return <b style={{ color: '#cf1322' }}>{t}</b>;
@@ -307,7 +313,7 @@ export default function TradeAnalysis({ side: fixedSide }: { side?: Side }) {
     ]
     : [...dimColumns(effectiveDims), ...measureColumns];
 
-  const defaultHidden = ['gross', 'discount_pct', 'returns_pct', 'avg_price', 'return_docs', 'items',
+  const defaultHidden = ['gross', 'discount_pct', 'returns_pct', 'return_docs', 'items',
     'missing_cost', ...(side === 'sales' ? [] : ['parties'])];
   const title = preset.label;
   const cols = useTableColumns(`analysis-${side}-${pivot ? 'pivot' : 'table'}`, tableColumns as any, {

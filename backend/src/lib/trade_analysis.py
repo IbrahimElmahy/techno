@@ -447,8 +447,10 @@ def _finish(v: dict, sales: bool) -> dict:
     net = Decimal(out["net_value"])
     out["discount"] = str(to_money(gross - sales_value))
     out["discount_pct"] = str(to_money((gross - sales_value) * 100 / gross)) if gross else "0.00"
-    q = Decimal(out["qty"])
-    out["avg_price"] = str(to_money(net / q)) if q else "0.00"
+    sold = Decimal(out["sold_qty"])
+    back = Decimal(out["returned_qty"])
+    out["net_price"] = (str(to_money(sales_value / sold)) if sold
+                        else str(to_money(Decimal(out["returns_value"]) / back)) if back else "0.00")
     out["returns_pct"] = (str(to_money(Decimal(out["returns_value"]) * 100 / sales_value))
                           if sales_value else "0.00")
     if sales:
