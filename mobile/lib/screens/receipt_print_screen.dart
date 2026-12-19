@@ -63,7 +63,11 @@ class _ReceiptPrintScreenState extends State<ReceiptPrintScreen> {
     final r = widget.receipt;
     final title = _synced && _number.isNotEmpty ? _number : 'سند قبض';
     final customer = safeFileName('${r['customer_name'] ?? ''}');
-    final fileTitle = customer.isNotEmpty ? customer : 'سند قبض';
+    final family = safeFileName('${r['family'] ?? ''}');
+    final fileTitle = [
+      customer.isNotEmpty ? customer : 'سند قبض',
+      if (family.isNotEmpty) family,
+    ].join(' ');
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: _loading

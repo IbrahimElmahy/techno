@@ -380,6 +380,7 @@ class _SalesReviewScreenState extends State<SalesReviewScreen> {
     final synced = (r['synced'] as int?) == 1;
     final isBonus = (r['is_bonus'] as int? ?? 0) == 1;
     final bonusFor = isBonus ? _bonusForNumber(r) : null;
+    final family = '${r['family'] ?? ''}';
     return Card(
       child: ExpansionTile(
         leading: Icon(
@@ -394,6 +395,21 @@ class _SalesReviewScreenState extends State<SalesReviewScreen> {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontWeight: FontWeight.w700)),
             ),
+            if (family.isNotEmpty) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(family,
+                    style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.primary)),
+              ),
+            ],
             if (isBonus) ...[
               const SizedBox(width: 6),
               Container(

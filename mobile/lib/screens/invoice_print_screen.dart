@@ -97,8 +97,7 @@ class _InvoicePrintScreenState extends State<InvoicePrintScreen> {
     final family = safeFileName('${inv['family'] ?? ''}');
     final date = safeFileName('${inv['invoice_date'] ?? ''}'.split('T').first);
     final fileTitle = [
-      customer.isNotEmpty ? customer : title,
-      if (family.isNotEmpty) family,
+      [customer.isNotEmpty ? customer : title, if (family.isNotEmpty) family].join(' '),
       if (date.isNotEmpty) date,
     ].join(' - ');
     return Scaffold(
@@ -186,6 +185,7 @@ class _InvoicePrintScreenState extends State<InvoicePrintScreen> {
     if (!mounted) return;
     final number = '${inv['document_number'] ?? ''}'.trim();
     final customer = '${inv['customer_name'] ?? ''}'.trim();
+    final family = '${inv['family'] ?? ''}'.trim();
     await sendPdfToWhatsApp(
       context,
       bytes: bytes,
@@ -194,6 +194,7 @@ class _InvoicePrintScreenState extends State<InvoicePrintScreen> {
       text: [
         number.isEmpty ? 'فاتورة' : 'فاتورة $number',
         if (customer.isNotEmpty) customer,
+        if (family.isNotEmpty) family,
       ].join(' — '),
     );
   }

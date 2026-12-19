@@ -1387,6 +1387,7 @@ class LocalDb {
             {
               if (inv['customer_id'] is int) 'customer_id': inv['customer_id'],
               if (text(inv['customer_name']) != null) 'customer_name': text(inv['customer_name']),
+              if (text(inv['family']) != null) 'family': text(inv['family']),
               'cash_amount': n(inv['cash_amount']) ?? 0,
               'credit_amount': n(inv['credit_amount']) ?? 0,
               'total': n(inv['total']) ?? 0,
