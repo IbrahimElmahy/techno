@@ -2,3 +2,7 @@
 .ant-table-filter-dropdown:has(.ant-table-filter-dropdown-search input:not(:placeholder-shown)) .ant-table-filter-dropdown-checkall {
   display: none;
 }
+
+.ant-table-wrapper.tbl-fitted .ant-table-container table {
+  min-width: 0 !important;
+}

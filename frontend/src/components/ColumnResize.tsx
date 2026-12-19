@@ -31,8 +31,9 @@ function emit() {
   });
 }
 
-export function storedWidth(heading: string): number | undefined {
-  return shared[`${scopeOf()}|${heading.trim().slice(0, 40)}`];
+export function storedWidth(heading: string, scope?: string): number | undefined {
+  const at = scope ? (window.location.hash ? `#${scope}` : scope) : scopeOf();
+  return shared[`${at}|${heading.trim().slice(0, 40)}`];
 }
 
 function headingOf(th: HTMLElement): string {
@@ -45,13 +46,6 @@ function scopeOf(): string {
 
 function keyFor(th: HTMLElement): string {
   return `${scopeOf()}|${headingOf(th)}`;
-}
-
-function colsAt(table: HTMLElement, index: number): HTMLElement[] {
-  const root = table.closest('.ant-table') || table;
-  return [...root.querySelectorAll('colgroup')]
-    .map((cg) => cg.children[index] as HTMLElement | undefined)
-    .filter((c): c is HTMLElement => !!c);
 }
 
 function leafIndex(th: HTMLElement): number {
@@ -98,101 +92,16 @@ function gripTarget(e: { target: EventTarget | null; clientX: number; clientY: n
   return (other as HTMLTableCellElement).colSpan > 1 ? null : other;
 }
 
-function indexOf(th: HTMLElement): number {
-  return leafIndex(th);
-}
-
-function setWidth(table: HTMLElement, index: number, w: number) {
-  colsAt(table, index).forEach((col) => {
-    if (col.style.width !== `${w}px`) col.style.width = `${w}px`;
-    if (col.style.minWidth !== `${w}px`) col.style.minWidth = `${w}px`;
-  });
-}
-
-function clearWidth(table: HTMLElement, index: number) {
-  colsAt(table, index).forEach((col) => { col.style.width = ''; col.style.minWidth = ''; });
-}
-
 function leafCells(thead: Element): HTMLElement[] {
   return ([...thead.querySelectorAll(':scope > tr > th')] as HTMLElement[])
     .filter((c) => leafIndex(c) >= 0)
     .sort((a, b) => leafIndex(a) - leafIndex(b));
 }
 
-function fitTable(table: HTMLElement, widths: Widths) {
-  const thead = table.querySelector(':scope > thead');
-  const root = table.closest('.ant-table') || table;
-  const tables = [...root.querySelectorAll('table')] as HTMLElement[];
-  const cells = thead ? leafCells(thead) : [];
-  const cg = table.querySelector(':scope > colgroup');
-  const cols = cg ? cg.children.length : 0;
-  const ws = cells.map((c) => (headingOf(c) ? widths[keyFor(c)] : undefined));
-  const full = cells.length > 0 && ws.every(Boolean) && (cells.length === cols || cells.length === cols - 1);
-  if (full) {
-    const sum = ws.reduce<number>((t, w) => t + (w ?? 0), 0);
-    tables.forEach((t) => {
-      t.dataset.fitted = '1';
-      if (t.style.width !== `${sum}px`) t.style.width = `${sum}px`;
-      t.style.minWidth = '0';
-    });
-  } else {
-    tables.forEach((t) => {
-      if (!t.dataset.fitted) return;
-      delete t.dataset.fitted;
-      t.style.width = '';
-      t.style.minWidth = '';
-    });
-  }
-}
-
-function applyStored(widths: Widths) {
-  document.querySelectorAll<HTMLElement>('.ant-table-thead').forEach((thead) => {
-    const table = thead.closest('table') as HTMLElement | null;
-    if (!table) return;
-    thead.querySelectorAll<HTMLElement>(':scope > tr > th').forEach((cell) => {
-      const w = widths[keyFor(cell)];
-      if (!w) return;
-      const i = leafIndex(cell);
-      if (i < 0) return;
-      setWidth(table, i, w);
-    });
-    fitTable(table, widths);
-  });
-}
-
-function syncHeaders(watch?: (el: Element) => void) {
-  document.querySelectorAll<HTMLElement>('.ant-table-container').forEach((box) => {
-    const header = box.querySelector<HTMLElement>(':scope > .ant-table-header');
-    const body = box.querySelector<HTMLElement>(':scope > .ant-table-body');
-    if (!header || !body) return;
-    const bodyTable = body.querySelector<HTMLElement>(':scope > table');
-    const headTable = header.querySelector<HTMLElement>(':scope > table');
-    const measure = bodyTable?.querySelector<HTMLElement>(':scope > tbody > tr.ant-table-measure-row');
-    if (!bodyTable || !headTable || !measure) return;
-    watch?.(bodyTable);
-    const widths = [...measure.children].map((c) => (c as HTMLElement).getBoundingClientRect().width);
-    if (!widths.length || widths.some((w) => !w)) return;
-    const cols = [...(headTable.querySelector(':scope > colgroup')?.children ?? [])] as HTMLElement[];
-    widths.forEach((w, i) => {
-      const col = cols[i];
-      if (!col) return;
-      const cur = parseFloat(col.style.width);
-      if (!(Math.abs(cur - w) < 0.5)) col.style.width = `${w}px`;
-    });
-    if (cols.length === widths.length) {
-      const bw = bodyTable.getBoundingClientRect().width;
-      const hw = headTable.getBoundingClientRect().width;
-      if (Math.abs(bw - hw) >= 0.5) headTable.style.width = `${bw}px`;
-    }
-  });
-}
-
 export default function ColumnResizeProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
-    let widths = shared;
-    let drag: { th: HTMLElement; table: HTMLElement; index: number; startX: number;
-      startWidth: number; key: string } | null = null;
-    let pending: { th: HTMLElement; table: HTMLElement; index: number; startX: number } | null = null;
+    let drag: { rtl: boolean; startX: number; startWidth: number; key: string } | null = null;
+    let pending: { th: HTMLElement; startX: number } | null = null;
     let swallowClick = false;
 
     const begin = (p: NonNullable<typeof pending>) => {
@@ -202,18 +111,13 @@ export default function ColumnResizeProvider({ children }: { children: React.Rea
         leafCells(thead).forEach((c) => {
           if (!headingOf(c)) return;
           const k = keyFor(c);
-          if (!widths[k]) {
-            widths[k] = Math.round(c.getBoundingClientRect().width);
-            setWidth(p.table, leafIndex(c), widths[k]);
-          }
+          if (!shared[k]) shared[k] = Math.round(c.getBoundingClientRect().width);
         });
       }
-      drag = {
-        th: p.th, table: p.table, index: p.index, startX: p.startX,
-        startWidth, key: keyFor(p.th),
-      };
+      drag = { rtl: getComputedStyle(p.th).direction === 'rtl', startX: p.startX, startWidth, key: keyFor(p.th) };
       document.body.style.userSelect = 'none';
       document.body.style.cursor = 'col-resize';
+      emit();
     };
 
     const onMove = (e: PointerEvent) => {
@@ -227,14 +131,12 @@ export default function ColumnResizeProvider({ children }: { children: React.Rea
         if (th) th.style.cursor = gripTarget(e) ? 'col-resize' : '';
         return;
       }
-      const rtl = getComputedStyle(drag.th).direction === 'rtl';
-      const delta = rtl ? drag.startX - e.clientX : e.clientX - drag.startX;
+      const delta = drag.rtl ? drag.startX - e.clientX : e.clientX - drag.startX;
       const next = Math.max(MIN_WIDTH, Math.round(drag.startWidth + delta));
-      setWidth(drag.table, drag.index, next);
-      widths[drag.key] = next;
-      fitTable(drag.table, widths);
-      syncHeaders();
-      emit();
+      if (shared[drag.key] !== next) {
+        shared[drag.key] = next;
+        emit();
+      }
       e.preventDefault();
     };
 
@@ -246,7 +148,7 @@ export default function ColumnResizeProvider({ children }: { children: React.Rea
       drag = null;
       swallowClick = true;
       setTimeout(() => { swallowClick = false; }, 0);
-      save(widths);
+      save(shared);
     };
 
     const onClick = (e: MouseEvent) => {
@@ -259,67 +161,28 @@ export default function ColumnResizeProvider({ children }: { children: React.Rea
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
       const th = gripTarget(e);
-      if (!th) return;
-      const table = th.closest('table') as HTMLElement | null;
-      const index = indexOf(th);
-      if (!table || index < 0) return;
-      pending = { th, table, index, startX: e.clientX };
+      if (!th || leafIndex(th) < 0) return;
+      pending = { th, startX: e.clientX };
       e.preventDefault();
       e.stopPropagation();
     };
 
     const onDoubleClick = (e: MouseEvent) => {
       const th = gripTarget(e);
-      if (!th) return;
-      const table = th.closest('table') as HTMLElement | null;
-      const index = indexOf(th);
-      if (!table || index < 0) return;
-      delete widths[keyFor(th)];
-      clearWidth(table, index);
-      fitTable(table, widths);
-      save(widths);
+      if (!th || leafIndex(th) < 0) return;
+      delete shared[keyFor(th)];
+      save(shared);
       emit();
       e.preventDefault();
       e.stopPropagation();
     };
-
-    const watched = new WeakSet<Element>();
-    let syncRaf = 0;
-    const scheduleSync = () => {
-      if (syncRaf) return;
-      syncRaf = requestAnimationFrame(() => { syncRaf = 0; syncHeaders(watch); });
-    };
-    const sizes = new ResizeObserver(scheduleSync);
-    const watch = (el: Element) => {
-      if (watched.has(el)) return;
-      watched.add(el);
-      sizes.observe(el);
-    };
-
-    let queued: ReturnType<typeof setTimeout> | null = null;
-    const observer = new MutationObserver(() => {
-      if (queued) return;
-      queued = setTimeout(() => { queued = null; applyStored(widths); scheduleSync(); }, 16);
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
 
     document.addEventListener('pointerdown', onDown, true);
     document.addEventListener('click', onClick, true);
     document.addEventListener('dblclick', onDoubleClick, true);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
-    window.addEventListener('resize', scheduleSync);
-    window.addEventListener(WIDTHS_EVENT, scheduleSync);
-    applyStored(widths);
-    scheduleSync();
-
     return () => {
-      if (queued) clearTimeout(queued);
-      if (syncRaf) cancelAnimationFrame(syncRaf);
-      sizes.disconnect();
-      window.removeEventListener('resize', scheduleSync);
-      window.removeEventListener(WIDTHS_EVENT, scheduleSync);
-      observer.disconnect();
       document.removeEventListener('pointerdown', onDown, true);
       document.removeEventListener('click', onClick, true);
       document.removeEventListener('dblclick', onDoubleClick, true);

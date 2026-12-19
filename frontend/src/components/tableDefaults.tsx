@@ -1,5 +1,6 @@
 import React from 'react';
 import { Table } from 'antd';
+import { UNSAFE_LocationContext } from 'react-router-dom';
 import { buildSummary, filteredRows, leavesOf } from './tableTotals';
 import { WIDTHS_EVENT, storedWidth } from './ColumnResize';
 import ColumnSettings, { orderKeys } from './ColumnSettings';
@@ -291,24 +292,30 @@ function withCascade(cols: any[] | undefined, rows: any[]): any[] | undefined {
   return map(cols);
 }
 
-function withStoredWidths(cols: any[] | undefined): any[] | undefined {
+function withStoredWidths(cols: any[] | undefined, scope?: string): any[] | undefined {
   if (!Array.isArray(cols)) return cols;
   let changed = false;
   const out = cols.map((c) => {
     if (!c || typeof c !== 'object') return c;
     if (Array.isArray(c.children) && c.children.length) {
-      const kids = withStoredWidths(c.children);
+      const kids = withStoredWidths(c.children, scope);
       if (kids !== c.children) { changed = true; return { ...c, children: kids }; }
       return c;
     }
     const heading = textOf(typeof c.title === 'function' ? '' : c.title);
     if (!heading) return c;
-    const w = storedWidth(heading);
+    const w = storedWidth(heading, scope);
     if (!w || w === c.width) return c;
     changed = true;
     return { ...c, width: w };
   });
   return changed ? out : cols;
+}
+
+function widthsOf(cols: any, scope?: string): string {
+  return (leavesOf(cols) as any[])
+    .map((c) => (c && c.title && typeof c.title !== 'function' ? storedWidth(textOfTitle(c.title), scope) ?? '' : ''))
+    .join(',');
 }
 
 function withFilters(cols: any[] | undefined, rows: any[], onOpen?: () => void): any[] | undefined {
@@ -352,12 +359,13 @@ function withDefaults(
   filterRows?: any[] | null,
   onOpen?: () => void,
   extra?: Extra,
+  scope?: string,
 ): any {
   if (props.virtual) return props;
   let next = props;
   const rowsForFilters = filterRows
     ?? (Array.isArray(props.dataSource) && !nested ? props.dataSource : []);
-  const cols = withStoredWidths(withFilters(props.columns, rowsForFilters, onOpen));
+  const cols = withStoredWidths(withFilters(props.columns, rowsForFilters, onOpen), scope);
   if (cols !== props.columns) next = { ...next, columns: cols };
   if (!nested && extra) {
     next = { ...next, columns: extra.decorate(withCascade(withControlled(next.columns, filters, extra.sorter), rowsForFilters)) };
@@ -367,9 +375,15 @@ function withDefaults(
     }
   }
 
-  if (props.scroll === undefined) {
-    const x = contentWidth(props);
-    if (x) next = { ...next, scroll: { x } };
+  const leaves = leavesOf(next.columns) as any[];
+  const fitted = leaves.length > 0 && leaves.every((c) => typeof c.width === 'number')
+    && leaves.some((c) => c.title && typeof c.title !== 'function' && storedWidth(textOfTitle(c.title), scope));
+  if (props.scroll === undefined || fitted) {
+    const x = contentWidth(next);
+    if (x) next = { ...next, scroll: { ...next.scroll, x } };
+  }
+  if (fitted) {
+    next = { ...next, className: [next.className, 'tbl-fitted'].filter(Boolean).join(' ') };
   }
 
   if (props.sticky === undefined && !next.scroll?.y && !nested) {
@@ -408,6 +422,7 @@ const T = Table as unknown as {
 if (typeof T.render === 'function') {
   const original = T.__original ?? T.render;
   T.__original = original;
+  const Measured = React.forwardRef((p: any, r: any) => original(p, r) as React.ReactElement);
   T.render = function TableWithDefaults(rawProps: any, ref: any) {
     const nested = React.useContext(InsideTable);
     const tableId = nested ? null : tableIdOf(rawProps.columns);
@@ -427,9 +442,16 @@ if (typeof T.render === 'function') {
       return nextState;
     });
     const [full, setFull] = React.useState<any[] | null>(null);
+    const scope = React.useContext(UNSAFE_LocationContext)?.location?.pathname;
+    const scopeRef = React.useRef(scope);
+    scopeRef.current = scope;
+    const colsRef = React.useRef<any>(rawProps.columns);
+    colsRef.current = rawProps.columns;
     const [, setWidthTick] = React.useState(0);
+    const widthSig = React.useRef('');
+    widthSig.current = widthsOf(rawProps.columns, scope);
     React.useEffect(() => {
-      const bump = () => setWidthTick((t) => t + 1);
+      const bump = () => { if (widthsOf(colsRef.current, scopeRef.current) !== widthSig.current) setWidthTick((t) => t + 1); };
       window.addEventListener(WIDTHS_EVENT, bump);
       return () => window.removeEventListener(WIDTHS_EVENT, bump);
     }, []);
@@ -511,7 +533,7 @@ if (typeof T.render === 'function') {
         return [...visible, gear];
       },
     };
-    const finalProps = withDefaults(effective, nested, filters, setFilters, partial ? (full ?? null) : null, onOpen, extra);
+    const finalProps = withDefaults(effective, nested, filters, setFilters, partial ? (full ?? null) : null, onOpen, extra, scope);
     let visibleRows: any[] | null = null;
     if (typeof onShownRows === 'function' && Array.isArray(finalProps.dataSource)) {
       const rows = filteredRows(finalProps, leavesOf(finalProps.columns), filters);
@@ -527,9 +549,10 @@ if (typeof T.render === 'function') {
       shownRef.current = visibleRows;
       onShownRows(visibleRows);
     });
+    const fitted = /(^| )tbl-fitted( |$)/.test(String(finalProps.className || ''));
     return (
       <InsideTable.Provider value>
-        {original(finalProps, ref)}
+        <Measured key={fitted ? 'fitted' : 'auto'} {...finalProps} ref={ref} />
       </InsideTable.Provider>
     );
   };
