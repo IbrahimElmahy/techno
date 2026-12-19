@@ -1,0 +1,4 @@
+.ant-table-filter-dropdown:has(.ant-table-filter-dropdown-search input:not(:placeholder-shown)) .ant-table-filter-dropdown-tree .ant-tree-treenode:not(.filter-node),
+.ant-table-filter-dropdown:has(.ant-table-filter-dropdown-search input:not(:placeholder-shown)) .ant-table-filter-dropdown-checkall {
+  display: none;
+}

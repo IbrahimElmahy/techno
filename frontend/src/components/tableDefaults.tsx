@@ -3,6 +3,11 @@ import { Table } from 'antd';
 import { buildSummary, filteredRows, leavesOf } from './tableTotals';
 import { WIDTHS_EVENT, storedWidth } from './ColumnResize';
 import ColumnSettings, { orderKeys } from './ColumnSettings';
+import { normalizeAr } from '../utils/arabicSort';
+import './tableFilter.css';
+
+const arabicFilterSearch = (input: string, filter: any) =>
+  normalizeAr(filter?.text ?? filter?.title ?? '').includes(normalizeAr(input));
 
 export const APP_SCROLL_CLASS = 'app-scroll';
 export const STICKY_BAR = 12;
@@ -323,7 +328,8 @@ function withFilters(cols: any[] | undefined, rows: any[], onOpen?: () => void):
       }
     }
     if (Array.isArray(n.filters) && n.filters.length && n.filterMode === undefined && !n.filterDropdown) {
-      n = { ...n, filterMode: 'tree', filterSearch: n.filterSearch ?? n.filters.length > 6 };
+      const search = n.filterSearch ?? n.filters.length > 6;
+      n = { ...n, filterMode: 'tree', filterSearch: search === true ? arabicFilterSearch : search };
     }
     if (n !== c) changed = true;
     return n;
