@@ -197,6 +197,7 @@ export default function StockPermits() {
   const resetDraft = () => {
     setEditingId(null);
     setLines([]); setReason(''); setNotes('');
+    costFilled.current.clear();
     setStatement1(''); setExternalDocNumber('');
     setPermitDate(dayjs()); setWarehouseId(undefined);
   };
@@ -253,13 +254,42 @@ export default function StockPermits() {
     return () => cancelAnimationFrame(raf);
   }, [focusLineKey, pickerOpen, lines]);
 
+  const costCache = useRef<Record<number, number>>({});
+  const costFilled = useRef<Set<number>>(new Set());
+  useEffect(() => {
+    if (!creating || kind === 'issue') return;
+    const pending = lines.filter((l) => l.item_id && l.unit_cost == null && !costFilled.current.has(l.key));
+    if (!pending.length) return;
+    const fill = () => {
+      pending.forEach((l) => costFilled.current.add(l.key));
+      setLines((prev) => prev.map((l) => {
+        const c = l.item_id ? costCache.current[l.item_id] : undefined;
+        return l.unit_cost == null && c && pending.some((p) => p.key === l.key)
+          ? { ...l, unit_cost: c } : l;
+      }));
+    };
+    const missing = [...new Set(pending.map((l) => l.item_id as number)
+      .filter((id) => !(id in costCache.current)))];
+    if (!missing.length) { fill(); return; }
+    let live = true;
+    api.get('/api/v1/items/unit-costs', { params: { ids: missing.join(',') } })
+      .then((r) => {
+        missing.forEach((id) => {
+          costCache.current[id] = Number(r.data?.[id] ?? r.data?.[String(id)] ?? 0);
+        });
+        if (live) fill();
+      })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [lines, creating, kind]);
+
   const submit = async () => {
     if (!warehouseId) { message.warning('اختر المخزن'); return; }
     const payload = lines
       .filter((l) => l.item_id && Number(l.quantity) > 0)
       .map((l) => ({
         item_id: l.item_id, quantity: String(l.quantity),
-        ...(kind !== 'issue' && l.unit_cost !== undefined
+        ...(kind !== 'issue' && typeof l.unit_cost === 'number' && Number.isFinite(l.unit_cost)
           ? { unit_cost: String(l.unit_cost) } : {}),
       }));
     if (!payload.length) { message.warning('أضف سطراً واحداً على الأقل'); return; }
