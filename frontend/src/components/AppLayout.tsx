@@ -44,6 +44,7 @@ import { useTabs } from './TabsContext';
 import TabWorkspace from './TabWorkspace';
 import { QuickCreateHost } from './QuickCreate';
 import { APP_SCROLL_CLASS } from './tableDefaults';
+import { api } from '../api/client';
 
 const { Header, Sider, Content } = Layout;
 
@@ -85,13 +86,31 @@ export default function AppLayout() {
   const { user, logout } = useAuth();
   const { tabs, activeId, openTab, activateTab, closeTab } = useTabs();
   const [fullscreen, toggleFullscreen] = useFullscreen();
-  const [isOnline, setIsOnline] = useState(navigator.onLine);
+  const [isOnline, setIsOnline] = useState(true);
+  const probe = React.useCallback(async () => {
+    const ctl = new AbortController();
+    const timer = window.setTimeout(() => ctl.abort(), 8000);
+    try {
+      await fetch(`${api.defaults.baseURL || ''}/health?t=${Date.now()}`,
+        { cache: 'no-store', mode: 'no-cors', signal: ctl.signal });
+      setIsOnline(true);
+    } catch {
+      setIsOnline(false);
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }, []);
+  useEffect(() => {
+    if (isOnline) return undefined;
+    const id = window.setInterval(probe, 5000);
+    return () => window.clearInterval(id);
+  }, [isOnline, probe]);
 
   useEffect(() => { bindNumeralsUser(user?.username ?? null); }, [user?.username]);
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
+    const handleOffline = () => { probe(); };
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
@@ -263,7 +282,7 @@ export default function AppLayout() {
             title="انقطع الاتصال بالشبكة"
             subTitle="تعذر الاتصال بالخادم. يرجى التحقق من اتصال الإنترنت."
             extra={
-              <Button type="primary" onClick={() => setIsOnline(navigator.onLine)}>
+              <Button type="primary" onClick={() => probe()}>
                 إعادة المحاولة
               </Button>
             }
