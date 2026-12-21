@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button, Card, Col, DatePicker, Empty, Form, InputNumber, Modal, Row as GridRow, Segmented, Space, Spin, Table, Tag,
   Tooltip, message,
@@ -105,10 +105,22 @@ export default function RepEfficiency() {
     } finally { setCreditLoading(false); }
   };
 
+  const pendingSaves = useRef<Set<Promise<unknown>>>(new Set());
+  const track = (p: Promise<unknown>) => {
+    pendingSaves.current.add(p);
+    p.finally(() => pendingSaves.current.delete(p));
+    return p;
+  };
+  const closeCredits = async () => {
+    setCreditRep(null);
+    await Promise.allSettled([...pendingSaves.current]);
+    void load();
+  };
+
   const saveRepAllowance = async (v: number | null) => {
     if (!creditRep) return;
     try {
-      await api.put(`/api/v1/rep-efficiency/reps/${creditRep.rep_user_id}/credit`, { amount: v });
+      await track(api.put(`/api/v1/rep-efficiency/reps/${creditRep.rep_user_id}/credit`, { amount: v }));
       setRepAllowance(v);
       message.success('تم الحفظ');
     } catch (err: any) {
@@ -119,7 +131,7 @@ export default function RepEfficiency() {
   const saveCustomerCredit = async (c: CustomerCredit, v: number | null) => {
     if (num(c.monthly_credit) === num(v)) return;
     try {
-      await api.put(`/api/v1/rep-efficiency/customers/${c.customer_id}/credit`, { amount: v });
+      await track(api.put(`/api/v1/rep-efficiency/customers/${c.customer_id}/credit`, { amount: v }));
       setCustomers((prev) => prev.map((x) => (x.customer_id === c.customer_id
         ? { ...x, monthly_credit: v ? String(v) : null } : x)));
     } catch (err: any) {
@@ -307,8 +319,8 @@ export default function RepEfficiency() {
       </Modal>
 
       <Modal title={creditRep ? `الإئتمان — ${creditRep.rep_name}` : ''} open={!!creditRep}
-        footer={<Button onClick={() => { setCreditRep(null); void load(); }}>إغلاق</Button>}
-        onCancel={() => { setCreditRep(null); void load(); }} width={640} destroyOnClose>
+        footer={<Button onClick={() => { void closeCredits(); }}>إغلاق</Button>}
+        onCancel={() => { void closeCredits(); }} width={640} destroyOnClose>
         <Space style={{ marginBottom: 12 }} wrap>
           <span>إئتمان المندوب</span>
           <InputNumber min={0} value={repAllowance ?? undefined} style={{ width: 180 }}

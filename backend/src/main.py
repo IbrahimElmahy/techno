@@ -300,6 +300,15 @@ def create_app() -> FastAPI:
 
         logging.getLogger("uvicorn.error").warning("startup schema sync skipped: %s", exc)
 
+    from fastapi.responses import JSONResponse
+
+    from src.services.ledger_service import LedgerError
+
+    @app.exception_handler(LedgerError)
+    async def _ledger_error(_request, exc: LedgerError) -> JSONResponse:
+        return JSONResponse(status_code=409,
+                            content={"detail": {"code": "ledger_invalid", "message": str(exc)}})
+
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
 
     _mount_frontend(app)

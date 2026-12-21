@@ -428,7 +428,7 @@ export default function Returns({ embedded }: { embedded?: { onExit: () => void 
     createForm.setFieldsValue({ customer_id: picked.id });
     setCustomers((prev) => (prev.some((c: any) => c.id === picked.id)
       ? prev : [...prev, { id: picked.id, name: picked.name } as any]));
-    onCustomerChange(picked.id);
+    onCustomerChange(picked.id, lines.some((l: any) => l.item_id));
     if (newStep === 'party') {
       setNewStep('warehouse');
     }
@@ -439,14 +439,15 @@ export default function Returns({ embedded }: { embedded?: { onExit: () => void 
     return employees.find((e: any) => e.user_id === repId)?.warehouse_id ?? null;
   };
 
-  const onCustomerChange = (cId: number) => {
+  const onCustomerChange = (cId: number, keepLines = false) => {
     setCustomerId(cId);
     const c = customers.find((x: any) => x.id === cId);
     if ((c as any)?.rep_id) setRepId((c as any).rep_id);
     const remembered = (c as any)?.default_return_warehouse_id ?? null;
     const store = remembered ?? storeOfRep((c as any)?.rep_id);
     if (store) setDocWarehouseId((prev) => prev ?? store);
-    setLines([]); setLastInfo({}); setActiveCategory(null);
+    if (!keepLines) setLines([]);
+    setLastInfo({}); setActiveCategory(null);
     setCustomerBalance(null);
     setFamilyAccounts([]); setReturnFamily(null);
     api.get(`/api/v1/customers/${cId}/accounts`)

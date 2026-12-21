@@ -29,7 +29,6 @@ import { api } from '../api/client';
 import { useDocRoute } from '../components/useDocRoute';
 import DocOpening from '../components/DocOpening';
 import { useDraft } from '../components/useDraft';
-import { useQueryTab } from '../components/useQueryTab';
 import { useListFilter } from '../components/ListToolbar';
 import ListPage, { type ListTab } from '../components/ListPage';
 import DateRangeFilter from '../components/DateRangeFilter';
@@ -89,7 +88,7 @@ export default function StockPermits() {
   const [loadRangeOpen, setLoadRangeOpen] = useState(false);
 
   const [creating, setCreating] = useState(false);
-  const [kind, setKind] = useQueryTab('receipt', 'kind') as unknown as [Kind, (k: Kind) => void];
+  const [kind, setKind] = useState<Kind>(() => (searchParams.get('kind') as Kind) || 'receipt');
   const [warehouseId, setWarehouseId] = useState<number | undefined>();
   const [permitDate, setPermitDate] = useState<Dayjs>(dayjs());
   const [reason, setReason] = useState('');
@@ -840,7 +839,8 @@ export default function StockPermits() {
       tabs={kindTabs} activeTab={activeKindTab}
       onTabChange={(k) => filter.setValue('kind', k === 'all' ? undefined : k)}
       actions={(<>
-        {(menuKind ? [menuKind as Kind] : ['receipt', 'issue', 'opening'] as Kind[]).map((k, i) => (
+        {(activeKindTab !== 'all' ? [activeKindTab as Kind] : menuKind ? [menuKind as Kind]
+          : ['receipt', 'issue', 'opening'] as Kind[]).map((k, i) => (
           <Button key={k} icon={<PlusOutlined />}
             {...(i === 0 ? { 'data-shortcut': 'F2', type: 'primary' as const, className: 'sl-create' } : {})}
             onClick={() => { setKind(k); if (k === 'opening') setCreating(true); else startNew(); }}>
