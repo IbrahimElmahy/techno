@@ -261,6 +261,8 @@ def create_app() -> FastAPI:
     app.include_router(admin.router, prefix=prefix)
     app.include_router(live.router, prefix=prefix)
     app.include_router(app_update.router, prefix=prefix)
+    from src.api import print_pdf as _print_pdf
+    app.include_router(_print_pdf.router, prefix=prefix)
     from src.api import period_closing as _period_closing
     app.include_router(_period_closing.router, prefix=prefix)
 

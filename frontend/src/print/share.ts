@@ -1,4 +1,5 @@
 import { Modal, message } from 'antd';
+import { api } from '../api/client';
 
 let sharing = false;
 let downloading = false;
@@ -91,7 +92,47 @@ async function pageCanvas(doc: Document, scale: number): Promise<HTMLCanvasEleme
   return canvas;
 }
 
+async function inlineImages(html: string): Promise<string> {
+  const urls = [...new Set([...html.matchAll(/<img\b[^>]*?\ssrc="([^"]+)"/g)].map((m) => m[1]))]
+    .filter((u) => !u.startsWith('data:'));
+  let out = html;
+  for (const u of urls) {
+    try {
+      out = out.split(`src="${u}"`).join(`src="${await dataUrl(new URL(u, window.location.href).href)}"`);
+    } catch {
+    }
+  }
+  return out;
+}
+
+async function serverPdf(html: string, name: string): Promise<File | null> {
+  const ctl = new AbortController();
+  const timer = window.setTimeout(() => ctl.abort(), 90000);
+  try {
+    const token = localStorage.getItem('token');
+    const res = await fetch(`${api.defaults.baseURL || ''}/api/v1/print/pdf`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ html: await inlineImages(html) }),
+      signal: ctl.signal,
+    });
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    if (blob.size < 100 || !blob.type.includes('pdf')) return null;
+    return new File([blob], `${name}.pdf`, { type: 'application/pdf' });
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 async function renderPdf(html: string, name: string): Promise<File> {
+  const fromServer = await serverPdf(html, name);
+  if (fromServer) return fromServer;
   const { jsPDF } = await import('jspdf');
   const frame = document.createElement('iframe');
   frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;';
