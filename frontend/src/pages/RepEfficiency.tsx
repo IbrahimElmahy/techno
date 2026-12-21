@@ -132,6 +132,7 @@ export default function RepEfficiency() {
     if (num(c.monthly_credit) === num(v)) return;
     try {
       await track(api.put(`/api/v1/rep-efficiency/customers/${c.customer_id}/credit`, { amount: v }));
+      setRepAllowance(null);
       setCustomers((prev) => prev.map((x) => (x.customer_id === c.customer_id
         ? { ...x, monthly_credit: v ? String(v) : null } : x)));
     } catch (err: any) {
@@ -323,7 +324,7 @@ export default function RepEfficiency() {
         onCancel={() => { void closeCredits(); }} width={640} destroyOnClose>
         <Space style={{ marginBottom: 12 }} wrap>
           <span>إئتمان المندوب</span>
-          <InputNumber min={0} value={repAllowance ?? undefined} style={{ width: 180 }}
+          <InputNumber min={0} value={repAllowance} style={{ width: 180 }}
             placeholder={money(creditTotal)}
             onBlur={(e) => {
               const raw = e.target.value.replace(/[^\d.]/g, '');

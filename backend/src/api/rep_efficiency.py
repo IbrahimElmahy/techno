@@ -111,9 +111,11 @@ def put_customer_credit(
     current: CurrentUser = Depends(require_capability(CAP_SETTINGS_WRITE)),
     db: Session = Depends(get_db),
 ) -> dict:
-    if db.get(Customer, customer_id) is None:
+    customer = db.get(Customer, customer_id)
+    if customer is None:
         raise HTTPException(404, {"code": "not_found", "message": "العميل غير موجود."})
     row = db.get(CustomerMonthlyCredit, customer_id)
+    rep_override = db.get(RepCreditAllowance, customer.rep_id) if customer.rep_id else None
     if body.amount is None or body.amount == 0:
         if row is not None:
             db.delete(row)
@@ -123,5 +125,7 @@ def put_customer_credit(
         db.add(CustomerMonthlyCredit(customer_id=customer_id, amount=to_money(body.amount)))
     else:
         row.amount = to_money(body.amount)
+    if rep_override is not None:
+        db.delete(rep_override)
     db.commit()
-    return dict(customer_id=customer_id, amount=body.amount)
+    return dict(customer_id=customer_id, amount=body.amount, rep_allowance_cleared=rep_override is not None)
