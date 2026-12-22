@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from src.models.org import Branch
@@ -13,6 +13,9 @@ BRANCH_TAGS = {"أكتوبر": "OC", "العلياء": "AL", "السادات": "
 def next_document_number(db: Session, model, prefix: str, *, where=None, column=None,
                          width: int = 6) -> str:
     column = column if column is not None else model.document_number
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(select(func.pg_advisory_xact_lock(
+            func.hashtext(f"{model.__tablename__}:{prefix}"))))
     stmt = select(column).where(column.like(f"{prefix}-%"))
     if where is not None:
         stmt = stmt.where(where)
