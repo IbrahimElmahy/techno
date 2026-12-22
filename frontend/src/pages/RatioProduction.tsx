@@ -207,12 +207,13 @@ export default function RatioProduction() {
     setSubcontractorId(o.subcontractor_id ?? undefined);
     setWastePct(o.waste_allowed_pct != null ? Number(o.waste_allowed_pct) : null);
     setSubWh(undefined);
-    const loaded: ProdLine[] = o.products.map((p) => ({
+    const loaded: ProdLine[] = o.products.map((p, i) => ({
       key: nextKey(), product_id: p.item_id, quantity: Number(p.quantity),
       warehouse_id: p.warehouse_id ?? undefined, bom_id: p.bom_id ?? null,
       unit_fee: p.unit_fee != null ? Number(p.unit_fee) : null,
       plannedFor: `${p.item_id}:${Number(p.quantity)}`,
-      materials: o.materials.filter((m) => m.product_line_id === p.id).map((m) => ({
+      materials: o.materials.filter((m) => m.product_line_id === p.id
+        || (i === 0 && !o.products.some((q) => q.id === m.product_line_id))).map((m) => ({
         key: nextKey(), item_id: m.item_id, quantity: Number(m.quantity),
         warehouse_id: m.warehouse_id ?? undefined,
         waste: m.waste_quantity != null && Number(m.waste_quantity) ? Number(m.waste_quantity) : null,
@@ -223,7 +224,8 @@ export default function RatioProduction() {
     setViewId(null);
     setEntryOpen(true);
   };
-  const editable = (o: PO) => o.state === 'done' && !o.reversed && !o.is_reversal && !o.imported_from;
+  const editable = (o: PO) => o.state === 'done' && !o.reversed && !o.is_reversal;
+  const reversible = (o: PO) => editable(o) && !o.imported_from;
 
   const matRows = lines.flatMap((l) => l.materials.map((m) => ({ ...m, lineKey: l.key, product_id: l.product_id })));
   const estCost = matRows.reduce((s, m) => s + (m.quantity || 0) * Number(itemOf(m.item_id)?.purchase_price || 0), 0);
@@ -331,7 +333,7 @@ export default function RatioProduction() {
           {editable(r) && (
             <Button size="small" type="text" icon={<EditOutlined />} title="تعديل" onClick={(e) => { e.stopPropagation(); startEdit(r); }} />
           )}
-          {editable(r) && (
+          {reversible(r) && (
             <Button size="small" type="text" danger icon={<RollbackOutlined />} title="تراجع" onClick={(e) => { e.stopPropagation(); reverse(r); }} />
           )}
         </Space>
@@ -530,7 +532,7 @@ export default function RatioProduction() {
               {editable(viewing) && (
                 <Button icon={<EditOutlined />} onClick={() => startEdit(viewing)}>تعديل</Button>
               )}
-              {editable(viewing) && (
+              {reversible(viewing) && (
                 <Button danger icon={<RollbackOutlined />} onClick={() => reverse(viewing)}>تراجع</Button>
               )}
             </div>

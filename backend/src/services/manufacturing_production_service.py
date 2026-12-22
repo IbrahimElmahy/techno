@@ -392,7 +392,9 @@ def edit_done_order(db: Session, *, order_id: int, products, actor_user_id: int,
     if order is None:
         raise ProductionOrderError("أمر التشغيل غير موجود.")
     if order.imported_from is not None:
-        raise ProductionOrderError("الأمر المنقول من a5 للعرض فقط — لا يمكن تعديله.")
+        return edit_imported_order(db, order=order, products=products,
+                                   actor_user_id=actor_user_id,
+                                   allow_negative=allow_negative, **header)
     if order.state != ProductionState.done:
         return update_order(db, order_id=order_id, products=products,
                             actor_user_id=actor_user_id, **header)
@@ -437,6 +439,160 @@ def edit_done_order(db: Session, *, order_id: int, products, actor_user_id: int,
     execute_order(db, order_id=order_id, actor_user_id=actor_user_id,
                   allow_negative=allow_negative, costs=frozen)
     audit_service.record(db, action="production_order.edit", actor_user_id=actor_user_id,
+                         entity_type="production_order", entity_id=order.id, before=before,
+                         after={"total_cost": str(order.total_cost)})
+    return order
+
+
+def _qty_of(raw, factor: Decimal) -> Decimal:
+    return to_qty(Decimal(str(raw)) * factor)
+
+
+def edit_imported_order(db: Session, *, order: ProductionOrder, products, actor_user_id: int,
+                        allow_negative: bool = False, **header) -> ProductionOrder:
+    from collections import defaultdict
+
+    from src.services import perpetual_service
+    from src.services.perpetual_service import allocate
+
+    if not products:
+        raise ProductionOrderError("يجب أن يحتوي أمر التشغيل على منتج واحد على الأقل.")
+    new_date = header.get("production_date") or order.production_date
+    start = perpetual_service.perpetual_from(db, order.branch_id)
+    if start is not None and new_date >= start:
+        raise ProductionOrderError(
+            f"تاريخ الأمر المنقول من a5 يجب أن يسبق بداية الجرد المستمر ({start.isoformat()}).")
+
+    old_out: dict[tuple[int, int], Decimal] = defaultdict(lambda: to_qty(0))
+    old_in: dict[tuple[int, int], Decimal] = defaultdict(lambda: to_qty(0))
+    for m in order.materials:
+        old_out[(m.item_id, int(m.warehouse_id))] += to_qty(m.quantity)
+    for p in order.products:
+        old_in[(p.item_id, int(p.warehouse_id))] += to_qty(p.quantity)
+    before = {"products": [{"item_id": p.item_id, "quantity": str(p.quantity),
+                            "warehouse_id": p.warehouse_id} for p in order.products],
+              "materials": [{"item_id": m.item_id, "quantity": str(m.quantity),
+                             "warehouse_id": m.warehouse_id} for m in order.materials],
+              "total_cost": str(order.total_cost)}
+    frozen = {m.item_id: to_money(m.unit_cost) for m in order.materials
+              if to_money(m.unit_cost or 0) > ZERO}
+    share = {p.item_id: to_money(p.material_cost or 0) / to_qty(p.quantity)
+             for p in order.products if to_qty(p.quantity) > to_qty(0)
+             and to_money(p.material_cost or 0) > ZERO}
+
+    for line in list(order.materials):
+        db.delete(line)
+    for line in list(order.products):
+        db.delete(line)
+    db.flush()
+    db.expire(order)
+    for field in ("production_date", "external_document_number", "paper_number",
+                  "statement1", "notes"):
+        if field in header and not (field == "production_date" and header[field] is None):
+            setattr(order, field, header[field])
+
+    new_products: list[ProductionOrderProduct] = []
+    mats: list[dict] = []
+    for p in products:
+        item = db.get(Item, int(p["item_id"]))
+        if item is None:
+            raise ProductionOrderError("صنف المنتج غير موجود.")
+        p_unit = p.get("unit") or None
+        p_factor = _factor(db, item, p_unit)
+        qty = _qty_of(p.get("quantity") or p.get("planned_quantity") or 0, p_factor)
+        if qty <= to_qty(0):
+            raise ProductionOrderError(f"يجب أن تكون كمية «{item.name}» أكبر من صفر.")
+        expense = to_money(p.get("expense_amount") or 0)
+        if expense < ZERO:
+            raise ProductionOrderError("لا يمكن أن تكون المصاريف سالبة.")
+        line = ProductionOrderProduct(
+            order_id=order.id, item_id=item.id, warehouse_id=_warehouse(db, item, p.get("warehouse_id")),
+            planned_quantity=qty, quantity=qty, received_quantity=qty, unit=p_unit,
+            unit_factor=to_factor(p_factor), bom_id=p.get("bom_id"), material_cost=ZERO,
+            expense_amount=expense, total_cost=ZERO, unit_cost=ZERO, unit_fee=ZERO)
+        order.products.append(line)
+        new_products.append(line)
+        for m in p.get("materials") or []:
+            raw = db.get(Item, int(m["item_id"]))
+            if raw is None:
+                raise ProductionOrderError("صنف الخامة غير موجود.")
+            m_unit = m.get("unit") or None
+            m_qty = _qty_of(m.get("quantity") or m.get("planned_quantity") or 0,
+                            _factor(db, raw, m_unit))
+            if m_qty <= to_qty(0):
+                raise ProductionOrderError(f"يجب أن تكون كمية «{raw.name}» أكبر من صفر.")
+            waste = to_qty(m.get("waste_quantity") or 0)
+            if waste < to_qty(0) or waste > m_qty:
+                raise ProductionOrderError("يجب أن تكون كمية الهالك بين صفر والكمية المصروفة.")
+            mats.append({"item_id": raw.id, "warehouse_id": _warehouse(db, raw, m.get("warehouse_id")),
+                         "quantity": m_qty, "waste": waste})
+    if not mats:
+        raise ProductionOrderError("أدخل خامة واحدة على الأقل.")
+    db.flush()
+
+    new_ids = {r["item_id"] for r in mats} - set(frozen)
+    if new_ids:
+        dated = costing_service.known_costs(db, new_ids, as_of=order.production_date)
+        frozen.update({i: to_money(dated.get(i, ZERO)) for i in new_ids})
+    material_total = ZERO
+    material_qty = to_qty(0)
+    for row in mats:
+        item_id, wh = row["item_id"], row["warehouse_id"]
+        unit = to_money(frozen.get(item_id, ZERO))
+        cost = production.line_cost(row["quantity"], unit)
+        order.materials.append(ProductionOrderMaterial(
+            order_id=order.id, product_line_id=None, item_id=item_id, warehouse_id=wh,
+            planned_quantity=row["quantity"], quantity=row["quantity"], unit=None,
+            unit_factor=to_factor(Decimal(1)), unit_cost=unit, line_cost=cost,
+            waste_quantity=row["waste"], stage=STAGE_PRODUCTION))
+        material_total += cost
+        material_qty += row["quantity"]
+
+    weights = [share.get(p.item_id, ZERO) * to_qty(p.quantity) for p in new_products]
+    if sum(weights, ZERO) <= ZERO:
+        weights = [Decimal(str(to_qty(p.quantity))) for p in new_products]
+    for p, part in zip(new_products, allocate(to_money(material_total), weights)):
+        p.material_cost = to_money(part)
+        p.total_cost = to_money(p.material_cost + p.expense_amount)
+        p.unit_cost = production.unit_cost(p.total_cost, p.quantity)
+    order.material_cost = to_money(material_total)
+    order.expense_amount = to_money(sum((p.expense_amount for p in new_products), ZERO))
+    order.total_cost = to_money(order.material_cost + order.expense_amount)
+    order.planned_quantity = to_qty(sum((p.quantity for p in new_products), to_qty(0)))
+    order.product_quantity = order.planned_quantity
+    order.material_quantity = material_qty
+    order.state = ProductionState.done
+    db.flush()
+
+    new_out: dict[tuple[int, int], Decimal] = defaultdict(lambda: to_qty(0))
+    new_in: dict[tuple[int, int], Decimal] = defaultdict(lambda: to_qty(0))
+    for row in mats:
+        new_out[(row["item_id"], row["warehouse_id"])] += row["quantity"]
+    for p in new_products:
+        new_in[(p.item_id, int(p.warehouse_id))] += to_qty(p.quantity)
+
+    def post(item_id: int, wh: int, qty: Decimal, movement_type: str,
+             direction: StockDirection) -> None:
+        stock_service.post_movement(
+            db, item_id=item_id, location_kind=LocationKind.warehouse, location_id=wh,
+            movement_type=movement_type, direction=direction, quantity=qty,
+            actor_user_id=actor_user_id, source_doc_type=DOC_TYPE, source_doc_id=order.id,
+            allow_negative=allow_negative, movement_date=order.production_date)
+
+    for key in set(old_in) | set(new_in):
+        diff = to_qty(new_in[key] - old_in[key])
+        if diff > to_qty(0):
+            post(*key, diff, "production_in", StockDirection.in_)
+        elif diff < to_qty(0):
+            post(*key, -diff, "reverse_production_in", StockDirection.out)
+    for key in set(old_out) | set(new_out):
+        diff = to_qty(new_out[key] - old_out[key])
+        if diff > to_qty(0):
+            post(*key, diff, "consumption_out", StockDirection.out)
+        elif diff < to_qty(0):
+            post(*key, -diff, "reverse_consumption_out", StockDirection.in_)
+    db.flush()
+    audit_service.record(db, action="production_order.edit_imported", actor_user_id=actor_user_id,
                          entity_type="production_order", entity_id=order.id, before=before,
                          after={"total_cost": str(order.total_cost)})
     return order
