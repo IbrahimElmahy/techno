@@ -154,6 +154,9 @@ def purge_sale(db: Session, invoice: SalesInvoice, *, dropping: bool = False,
     from src.services import coupon_custody_service
 
     coupon_custody_service.release_for_invoice(db, invoice)
+    if not dropping:
+        from src.services import point_service
+        point_service.keep_point_values(db, invoice)
     _drop_points(db, sales_invoice_id=invoice.id)
     _restore_serials(db, sold_invoice_id=invoice.id,
                      document_type=StockDoc.SALE, document_id=invoice.id)

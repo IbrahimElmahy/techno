@@ -4,7 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
-    BigInteger, Boolean, Date, DateTime, Enum, ForeignKey, Integer, String, Text, func,
+    BigInteger, Boolean, Date, DateTime, Enum, ForeignKey, Integer, Numeric, String, Text, func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -103,6 +103,7 @@ class SalesInvoiceLine(Base):
     location_kind: Mapped[LocationKind | None] = mapped_column(Enum(LocationKind), nullable=True)
     location_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     unit_cost: Mapped[object | None] = mapped_column(MONEY, nullable=True)
+    point_value: Mapped[object | None] = mapped_column(Numeric(18, 3), nullable=True)
 
 
 class SalesReturn(Base):

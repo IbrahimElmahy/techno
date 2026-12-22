@@ -68,10 +68,27 @@ def _point_value(db: Session, item_id: int) -> Decimal:
     return _points(ppv.point_value) if ppv else _points(0)
 
 
+KEPT_POINTS = "kept_point_values"
+
+
+def keep_point_values(db: Session, invoice) -> None:
+    kept = {}
+    for line in invoice.lines:
+        if line.point_value is not None and line.item_id not in kept:
+            kept[line.item_id] = _points(line.point_value)
+    db.info.setdefault(KEPT_POINTS, {})[invoice.id] = kept
+
+
 def earn_for_invoice(db: Session, invoice) -> PointRecord | None:
+    kept = db.info.get(KEPT_POINTS, {}).pop(invoice.id, {})
     total = _points(0)
     for line in invoice.lines:
-        total += _point_value(db, line.item_id) * Decimal(str(line.quantity))
+        value = kept.get(line.item_id)
+        if value is None:
+            value = _point_value(db, line.item_id)
+        line.point_value = value
+        total += value * Decimal(str(line.quantity))
+    db.flush()
     total = _points(total)
     if total <= 0:
         return None
@@ -79,6 +96,14 @@ def earn_for_invoice(db: Session, invoice) -> PointRecord | None:
         db, customer_id=invoice.customer_id, kind=PointKind.earn, delta=total,
         sales_invoice_id=invoice.id,
     )
+
+
+def _invoice_values(invoice) -> dict[int, Decimal]:
+    values: dict[int, Decimal] = {}
+    for line in invoice.lines:
+        if line.point_value is not None and line.item_id not in values:
+            values[line.item_id] = _points(line.point_value)
+    return values
 
 
 def _earn_record_for_invoice(db: Session, invoice_id: int) -> PointRecord | None:
@@ -90,9 +115,13 @@ def _earn_record_for_invoice(db: Session, invoice_id: int) -> PointRecord | None
 
 
 def reverse_for_return(db: Session, sales_return, invoice) -> PointRecord | None:
+    original = _invoice_values(invoice)
     r = _points(0)
     for line in sales_return.lines:
-        r += _point_value(db, line.item_id) * Decimal(str(line.quantity))
+        value = original.get(line.item_id)
+        if value is None:
+            value = _point_value(db, line.item_id)
+        r += value * Decimal(str(line.quantity))
     r = _points(r)
     if r <= 0:
         return None
