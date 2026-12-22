@@ -3,6 +3,7 @@ import { matchesWords, searchFilter, searchRank, sortByName } from '../utils/ara
 import {
   Button, Col, DatePicker, Empty, Form, Input, Row, Select, Space, Spin, Tag, message,
 } from 'antd';
+import type { InputRef } from 'antd';
 import { InputNumber } from './NumberInput';
 import {
   CloseOutlined, EllipsisOutlined, PhoneOutlined, PlusOutlined, SearchOutlined, TeamOutlined,
@@ -102,6 +103,8 @@ export default function PartyPickerModal({
   const [debt, setDebt] = useState<'all' | DebtState>('all');
   const [cursor, setCursor] = useState(0);
   const rowRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const searchRef = useRef<InputRef>(null);
+  const focusSearch = (o: boolean) => { if (o) setTimeout(() => searchRef.current?.focus(), 0); };
   const [creating, setCreating] = useState(false);
   const [createForm] = Form.useForm();
   const [saving, setSaving] = useState(false);
@@ -316,7 +319,7 @@ export default function PartyPickerModal({
 
   const cardsView = (
     <TabModal
-      open={open} onCancel={onCancel} width="min(1100px, 92vw)" centered destroyOnHidden
+      open={open} onCancel={onCancel} width="min(1100px, 92vw)" centered destroyOnHidden afterOpenChange={focusSearch}
       className="pp-cards" closable={false}
       title={(
         <div className="pp-head">
@@ -355,7 +358,7 @@ export default function PartyPickerModal({
       )}
     >
       <div className="pp-search-row">
-        <Input allowClear autoFocus size="large" className="pp-search"
+        <Input ref={searchRef} allowClear autoFocus size="large" className="pp-search"
           prefix={<SearchOutlined />}
           suffix={<kbd className="pp-kbd">Enter للاختيار</kbd>}
           placeholder="ابحث بالاسم، الكود أو الهاتف…"
@@ -472,7 +475,7 @@ export default function PartyPickerModal({
     <>
     {cards ? cardsView : (
     <TabModal
-      open={open} onCancel={onCancel} width={780} centered destroyOnHidden
+      open={open} onCancel={onCancel} width={780} centered destroyOnHidden afterOpenChange={focusSearch}
       title={(
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span>{title ?? 'إنشاء'}</span>
@@ -506,7 +509,7 @@ export default function PartyPickerModal({
 
             <div>
               <div style={{ fontSize: 14, color: '#6b6b6b', marginBottom: 2 }}>البحث</div>
-              <Input allowClear autoFocus prefix={<SearchOutlined />}
+              <Input ref={searchRef} allowClear autoFocus prefix={<SearchOutlined />}
                 placeholder="بالاسم أو الهاتف"
                 value={query} onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={onListKey} />

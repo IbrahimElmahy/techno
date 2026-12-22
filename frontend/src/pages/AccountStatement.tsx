@@ -30,7 +30,7 @@ import StatementFilter, { statementMatches } from '../components/StatementFilter
 import { normalizeAr } from '../components/ListToolbar';
 import { exportCsv as writeCsv, type CsvColumn } from '../utils/exportCsv';
 import { type PrintColumn } from '../print/reportSheet';
-import { printStatement } from '../print/statementSheet';
+import { printStatement, statementNote as noteOf } from '../print/statementSheet';
 import './AccountStatement.css';
 
 import { money, numeralsLocale } from '../utils/money';
@@ -175,10 +175,6 @@ function scrollParentOf(el: HTMLElement | null): HTMLElement | null {
   return null;
 }
 
-const ownTextFirst = (l: StatementLine): boolean => !!l.doc_statement
-  && l.doc_statement !== l.description
-  && (l.doc_kind === 'voucher' || l.doc_kind === 'expense_bill'
-    || l.doc_kind === 'settlement_discount');
 
 const ACCOUNT_KINDS: ActiveKind[] = ['accounts'];
 
@@ -787,20 +783,10 @@ export default function AccountStatement() {
       ...textColumn(lines, (l: StatementLine) => stripSerial(l.description, l.doc_number)),
       render: (v: string, l: StatementLine) => {
         const shown = stripSerial(v, l.doc_number);
-        if (ownTextFirst(l)) {
-          return (
-            <Space direction="vertical" size={0}>
-              <span>{l.doc_statement}</span>
-              <span style={{ color: '#8c8c8c', fontSize: 14 }}>{shown}</span>
-            </Space>
-          );
-        }
         const text = l.cash_on_invoice ? <span style={{ color: '#389e0d' }}>{shown}</span> : shown;
-        return l.doc_statement && l.doc_statement !== v && !l.cash_on_invoice ? (
-          <Space direction="vertical" size={0}>
-            <span>{text}</span>
-            <span style={{ color: '#8c8c8c', fontSize: 14 }}>{l.doc_statement}</span>
-          </Space>
+        const note = noteOf(l);
+        return note ? (
+          <span>{text}<span style={{ color: '#8c8c8c' }}> · </span><b>{note}</b></span>
         ) : text;
       } },
     { title: 'مندوب', dataIndex: 'rep_name', width: 140, ellipsis: true,
@@ -932,11 +918,11 @@ export default function AccountStatement() {
       case 'description':
         return {
           title: 'البيان',
-          value: (l) => (ownTextFirst(l)
-            ? `${l.doc_statement} — ${stripSerial(l.description, l.doc_number)}`
-            : l.doc_statement && l.doc_statement !== l.description
-              ? `${stripSerial(l.description, l.doc_number)} — ${l.doc_statement}`
-              : stripSerial(l.description, l.doc_number)),
+          value: (l) => {
+            const note = noteOf(l);
+            const shown = stripSerial(l.description, l.doc_number);
+            return note ? `${shown} · ${note}` : shown;
+          },
         };
       case 'rep_name': return { title: 'مندوب', value: (l) => l.rep_name ?? '' };
       case 'store_name': return { title: 'المخزن', value: (l) => l.store_name ?? '' };

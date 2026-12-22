@@ -73,12 +73,25 @@ function oldestFirst(rows: StatementSheetLine[]): StatementSheetLine[] {
   return chronological(rows);
 }
 
+const FILLER = new Set(['من', 'الي', 'حـ', 'ح', 'تحويل']);
+const wordsOf = (s: string | null | undefined): string[] => (s || '')
+  .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+  .split(/[\s·—\-:،]+/).filter((w) => w && !FILLER.has(w));
+
+export const statementNote = (l: StatementSheetLine): string | null => {
+  if (!l.doc_statement || l.cash_on_invoice) return null;
+  const known = new Set(wordsOf(l.description));
+  const fresh = (t: string) => wordsOf(t).some((w) => !known.has(w));
+  const parts = l.doc_statement.split(' · ')
+    .map((p) => p.split(' — ').map((x) => x.trim()).filter((x) => x && fresh(x)).join(' — '))
+    .filter(Boolean);
+  return parts.length ? parts.join(' · ') : null;
+};
+
 function bianOf(l: StatementSheetLine, withAccount: boolean): string {
   const desc = String(l.description ?? '').replace(/\s+/g, ' ').trim();
-  const doc = String(l.doc_statement ?? '').replace(/\s+/g, ' ').trim();
-  const parts = [desc];
-  if (doc && doc !== desc && !l.cash_on_invoice) parts.push(doc);
-  const text = parts.filter(Boolean).join(' — ');
+  const note = statementNote(l);
+  const text = note ? `${desc} · ${note}` : desc;
   return withAccount && l.account_name ? `${l.account_name}: ${text}` : text;
 }
 
