@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PAGE_SIZE, PAGE_SIZE_OPTIONS } from '../utils/pagination';
-import { Badge, Button, Drawer, Input, Popconfirm as ConfirmPop, Space, Tag, message } from 'antd';
+import { Badge, Button, Drawer, Input, Popconfirm as ConfirmPop, Select, Space, Tag, message } from 'antd';
 import { FilterTable as Table } from '../components/FilterTable';
 import dayjs, { Dayjs } from 'dayjs';
 import { InputNumber } from '../components/NumberInput';
@@ -90,9 +90,18 @@ export default function StockSheet() {
   useEffect(() => { load(); }, [logTo?.format('YYYY-MM-DD')]);
   useLiveRefresh(STOCK_TOPICS, () => load({ silent: true }));
 
+  const [locSel, setLocSel] = useState<string[]>([]);
+  const [catSel, setCatSel] = useState<string[]>([]);
+  const locOptions = useMemo(() => [...new Set(rows.map((r) => r.location).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, 'ar')).map((v) => ({ value: v, label: v })), [rows]);
+  const catOptions = useMemo(() => [...new Set(rows.map((r) => r.category || '').filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, 'ar')).map((v) => ({ value: v, label: v })), [rows]);
+  const picks = useMemo(() => rows.filter((r) => (!locSel.length || locSel.includes(r.location))
+    && (!catSel.length || catSel.includes(r.category || ''))), [rows, locSel, catSel]);
+
   const totals = useMemo<TotalRow[]>(() => {
     const byItem = new Map<number, TotalRow>();
-    rows.forEach((r) => {
+    picks.forEach((r) => {
       const found = byItem.get(r.item_id);
       if (found) {
         found.quantity += Number(r.quantity || 0);
@@ -107,9 +116,9 @@ export default function StockSheet() {
       });
     });
     return [...byItem.values()].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
-  }, [rows]);
+  }, [picks]);
 
-  const source: any[] = general ? totals : rows;
+  const source: any[] = general ? totals : picks;
 
   const filter = useListFilter<any>(source, {
     search: (r) => [r.code, r.name, r.category, r.location],
@@ -366,6 +375,8 @@ export default function StockSheet() {
           title: TITLES[view],
           date: (logTo ?? dayjs()).format('YYYY/MM/DD'),
           meta: [
+            ...(locSel.length ? [['المخزن', locSel.join('، ')] as [string, string]] : []),
+            ...(catSel.length ? [['الفئة', catSel.join('، ')] as [string, string]] : []),
             ...(filter.query ? [['بحث', filter.query] as [string, string]] : []),
             ['المطبوع', picked.length ? `${picked.length} صنف محدّد` : 'كل ما في الفلتر'],
           ],
@@ -448,12 +459,18 @@ export default function StockSheet() {
           placeholder="بحث بالكود أو الاسم أو الفئة أو الموقع"
           value={filter.query} onChange={(e) => filter.setQuery(e.target.value)}
         />
+        <Select mode="multiple" allowClear showSearch optionFilterProp="label" maxTagCount="responsive"
+          style={{ minWidth: 200 }} placeholder="المخزن" options={locOptions}
+          value={locSel} onChange={setLocSel} />
+        <Select mode="multiple" allowClear showSearch optionFilterProp="label" maxTagCount="responsive"
+          style={{ minWidth: 200 }} placeholder="الفئة" options={catOptions}
+          value={catSel} onChange={setCatSel} />
         <DateRangeFilter
           className="sl-f-dates" openEnded
           value={logFrom || logTo ? [logFrom, logTo] as [Dayjs, Dayjs] : null}
           onChange={(v) => { setLogFrom(v?.[0] ?? null); setLogTo(v?.[1] ?? null); }}
         />
-        <Button className="sl-f-clear" icon={<ClearOutlined />} onClick={filter.reset}>مسح</Button>
+        <Button className="sl-f-clear" icon={<ClearOutlined />} onClick={() => { filter.reset(); setLocSel([]); setCatSel([]); }}>مسح</Button>
       </>)}
     >
       {!general && editing && (
