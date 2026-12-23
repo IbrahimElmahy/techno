@@ -454,6 +454,16 @@ export default function Catalog() {
     patchRow(r.id, () => ({ default_discount_pct: s }));
   };
 
+  const savePoints = async (r: ItemRecord, v: number) => {
+    try {
+      await api.put(`/api/v1/products/${r.id}/point-value`, { point_value: v });
+      setPointsOf((prev) => ({ ...prev, [r.id]: v }));
+    } catch (err: any) {
+      message.error(err?.response?.data?.detail?.message || 'تعذر الحفظ');
+      throw err;
+    }
+  };
+
   const saveMinStock = async (r: ItemRecord, v: number) => {
     const s = v > 0 ? String(v) : null;
     try {
@@ -558,8 +568,7 @@ export default function Catalog() {
       const length = values.meters_per_piece && Number(values.meters_per_piece) > 0
         ? Number(values.meters_per_piece) : null;
       const points = values.kind === 'product' && canEditPoints
-        && values.point_value !== undefined && values.point_value !== null
-        ? values.point_value : undefined;
+        ? Number(values.point_value || 0) : undefined;
 
       if (editingItem) {
         await api.put(`/api/v1/items/${editingItem.id}/units`, { units });
@@ -840,7 +849,14 @@ export default function Catalog() {
       width: 90,
       align: 'left' as const,
       sorter: (a: ItemRecord, b: ItemRecord) => (pointsOf[a.id] || 0) - (pointsOf[b.id] || 0),
-      render: (_: any, r: ItemRecord) => (r.kind === 'product' && pointsOf[r.id]
+      render: (_: any, r: ItemRecord) => (priceEdit && canEditPoints && r.kind === 'product'
+        ? (
+          <InlineNumberCell
+            gridCol="point_value" min={0} emptyAs={0}
+            value={pointsOf[r.id] ?? 0}
+            onCommit={(v) => savePoints(r, v)} />
+        )
+        : r.kind === 'product' && pointsOf[r.id]
         ? <b style={{ color: '#F5A11D' }}>{pointsOf[r.id]}</b> : <span style={{ color: '#bfbfbf' }}>—</span>),
     },
     {
