@@ -80,6 +80,7 @@ def _sales_union(include_bonus: bool | str):
                  else_=sl.unit_cost * sl.quantity).label("cost"),
             si.is_bonus.label("is_bonus"),
             si.family.label("family"),
+            (sl.quantity * func.coalesce(sl.point_value, 0)).label("points"),
         )
         .join(si, si.id == sl.invoice_id)
     )
@@ -92,6 +93,15 @@ def _sales_union(include_bonus: bool | str):
         rl.line_total,
         rl.quantity * func.coalesce(rl.unit_price, 0)
         * (100 - func.coalesce(rl.discount_pct, 0)) / 100)
+    from src.models.loyalty import ProductPointValue
+
+    orig_points = (select(func.max(SalesInvoiceLine.point_value))
+                   .where(SalesInvoiceLine.invoice_id == sr.sales_invoice_id,
+                          SalesInvoiceLine.item_id == rl.item_id)
+                   .correlate(sr, rl).scalar_subquery())
+    now_points = (select(ProductPointValue.point_value)
+                  .where(ProductPointValue.item_id == rl.item_id)
+                  .correlate(rl).scalar_subquery())
     ret = (
         select(
             literal("return").label("kind"),
@@ -109,6 +119,7 @@ def _sales_union(include_bonus: bool | str):
                  else_=-rl.unit_cost * rl.quantity).label("cost"),
             cast(literal(None), Boolean).label("is_bonus"),
             sr.family.label("family"),
+            (-rl.quantity * func.coalesce(orig_points, now_points, 0)).label("points"),
         )
         .join(sr, sr.id == rl.return_id)
         .outerjoin(ret_cust, ret_cust.id == sr.customer_id)
@@ -139,6 +150,7 @@ def _purchases_union():
             cast(literal(None), Numeric(18, 2)).label("cost"),
             cast(literal(None), Boolean).label("is_bonus"),
             cast(literal(None), String(40)).label("family"),
+            cast(literal(0), Numeric(18, 3)).label("points"),
         )
         .join(pi, pi.id == pl.invoice_id)
     )
@@ -160,6 +172,7 @@ def _purchases_union():
             cast(literal(None), Numeric(18, 2)).label("cost"),
             cast(literal(None), Boolean).label("is_bonus"),
             cast(literal(None), String(40)).label("family"),
+            cast(literal(0), Numeric(18, 3)).label("points"),
         )
         .join(pr, pr.id == rl.return_id)
         .outerjoin(orig, orig.id == pr.purchase_invoice_id)
@@ -250,6 +263,7 @@ def analyse(
     returns_value = func.sum(case((ln.c.kind == "return", -ln.c.amount), else_=0))
     net_value = func.sum(ln.c.amount)
     cost = func.sum(func.coalesce(ln.c.cost, 0))
+    points = func.sum(func.coalesce(ln.c.points, 0))
     costed_value = func.sum(case((ln.c.cost.is_not(None), ln.c.amount), else_=0))
     missing_cost = func.sum(case((and_(ln.c.cost.is_(None), ln.c.qty != 0, ln.c.amount != 0), 1),
                                  else_=0))
@@ -277,6 +291,7 @@ def analyse(
                   returned_qty.label("returned_qty"), gross.label("gross"),
                   sales_value.label("sales_value"), returns_value.label("returns_value"),
                   net_value.label("net_value"), cost.label("cost"),
+                  points.label("points"),
                   costed_value.label("costed_value"),
                   missing_cost.label("missing_cost"), docs.label("docs"),
                   return_docs.label("return_docs"), parties.label("parties"),
@@ -383,7 +398,8 @@ def _shape(db, dims, rows_raw, truncated, distinct_totals, sales, side, order) -
         return lab if lab else f"#{key}"
 
     measures = ("qty", "sold_qty", "returned_qty", "gross", "sales_value", "returns_value",
-                "net_value", "cost", "costed_value", "missing_cost", "docs", "return_docs", "parties", "items")
+                "net_value", "cost", "points", "costed_value", "missing_cost", "docs", "return_docs",
+                "parties", "items")
     merged: dict[tuple, dict] = {}
     for r in rows_raw:
         keys = []
@@ -442,6 +458,12 @@ def _finish(v: dict, sales: bool) -> dict:
         out[m] = str(to_money(Decimal(str(v.get(m) or 0))))
     for m in ("missing_cost", "docs", "return_docs", "parties", "items"):
         out[m] = int(v.get(m) or 0)
+    pts = Decimal(str(v.get("points") or 0))
+    out["points"] = str(to_qty(pts))
+    net_qty = Decimal(out["qty"])
+    out["unit_points"] = str(to_qty(pts / net_qty)) if net_qty else "0.000"
+    if not sales:
+        out["points"] = out["unit_points"] = None
     gross = Decimal(out["gross"])
     sales_value = Decimal(out["sales_value"])
     net = Decimal(out["net_value"])

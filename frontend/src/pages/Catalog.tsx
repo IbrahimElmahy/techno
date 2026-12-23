@@ -474,6 +474,10 @@ export default function Catalog() {
     }
   };
 
+  const [pointsOf, setPointsOf] = useState<Record<number, number>>({});
+  const fetchPoints = () => api.get('/api/v1/products/point-values')
+    .then((r) => setPointsOf(Object.fromEntries((r.data || []).map((x: any) => [x.item_id, Number(x.point_value) || 0]))))
+    .catch(() => {});
   const fetchItems = async (override?: Record<string, any>) => {
     const active = override ?? filters;
     setLoading(true);
@@ -484,6 +488,7 @@ export default function Catalog() {
       });
       const res = await api.get('/api/v1/items', { params });
       setItems(res.data);
+      fetchPoints();
     } catch (err) {
       console.error(err);
     } finally {
@@ -828,6 +833,15 @@ export default function Catalog() {
           </div>
         );
       },
+    },
+    {
+      title: 'نقاط القطعة',
+      key: 'point_value',
+      width: 90,
+      align: 'left' as const,
+      sorter: (a: ItemRecord, b: ItemRecord) => (pointsOf[a.id] || 0) - (pointsOf[b.id] || 0),
+      render: (_: any, r: ItemRecord) => (r.kind === 'product' && pointsOf[r.id]
+        ? <b style={{ color: '#F5A11D' }}>{pointsOf[r.id]}</b> : <span style={{ color: '#bfbfbf' }}>—</span>),
     },
     {
       title: 'الرصيد',
