@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Button, Space } from 'antd';
-import { CaretDownOutlined, CaretLeftOutlined } from '@ant-design/icons';
+import { CaretDownOutlined, CaretLeftOutlined, SwapOutlined } from '@ant-design/icons';
 import { ListStat } from '../../components/ListPage';
 import { money } from '../../utils/money';
 
@@ -11,6 +11,7 @@ export interface StatementRow {
   sign?: '+' | '-';
   kind?: 'total' | 'section' | 'line' | 'info';
   onClick?: () => void;
+  accountId?: number;
   note?: string;
   count?: boolean;
   children?: StatementRow[];
@@ -35,11 +36,13 @@ export function buildStatement(data: any, h: {
     note: l.manual ? (l.note || 'يدوي') : undefined,
     onClick: !l.manual && l.accounts?.length === 1 && h.openAccount
       ? () => h.openAccount!(l.accounts[0].account_id) : undefined,
+    accountId: !l.manual && l.accounts?.length === 1 ? l.accounts[0].account_id : undefined,
     children: !l.manual && l.accounts?.length > 1 ? l.accounts.map((a: any) => ({
       key: `${prefix}-${l.name}-acc-${a.account_id}`,
       label: a.name,
       amount: n(a.amount), kind: 'line' as const,
       onClick: h.openAccount ? () => h.openAccount!(a.account_id) : undefined,
+      accountId: a.account_id,
     })) : undefined,
   }));
 
@@ -182,12 +185,14 @@ const CSS = `
 .pl-table .pl-sign{display:inline-block;width:16px;color:#94a3b8}
 .pl-table .pl-link{cursor:pointer;color:#1d4ed8}
 .pl-table .pl-link:hover{text-decoration:underline}
+.pl-table .pl-move{color:#94a3b8;cursor:pointer;margin-inline-start:8px}
+.pl-table .pl-move:hover{color:#1d4ed8}
 .pl-table .pl-note{color:#94a3b8;font-size:12px;margin-inline-start:8px}
 .pl-table .neg{color:#cf1322}
 .pl-table .up{color:#389e0d}.pl-table .down{color:#cf1322}
 `;
 
-export default function StatementView({ rows, compare, label, compareLabel, salesTotal, compareSalesTotal, columns }: {
+export default function StatementView({ rows, compare, label, compareLabel, salesTotal, compareSalesTotal, columns, onMoveAccount }: {
   rows: StatementRow[];
   compare?: StatementRow[] | null;
   label: string;
@@ -195,6 +200,7 @@ export default function StatementView({ rows, compare, label, compareLabel, sale
   salesTotal: number;
   compareSalesTotal?: number;
   columns?: StatementColumn[] | null;
+  onMoveAccount?: (accountId: number, label: string) => void;
 }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [showPct, setShowPct] = useState(false);
@@ -242,6 +248,9 @@ export default function StatementView({ rows, compare, label, compareLabel, sale
             {r.label}
           </span>
           {r.note ? <span className="pl-note">{r.note}</span> : null}
+          {onMoveAccount && r.accountId ? (
+            <span className="pl-move" title="تغيير الفئة" onClick={() => onMoveAccount(r.accountId!, r.label)}><SwapOutlined /></span>
+          ) : null}
         </td>
       );
       if (multi) {

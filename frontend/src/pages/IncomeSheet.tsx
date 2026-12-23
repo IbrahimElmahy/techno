@@ -37,6 +37,12 @@ const SECTION_LABELS: Record<string, string> = {
   ga: 'مصاريف عمومية وإدارية', marketing: 'مصاريف البيع والتسويق', other_income: 'إيرادات أخرى',
   other_loss: 'خسائر أخرى', cost: 'تكلفة المبيعات',
 };
+const MOVE_ROLES: [string, string][] = [
+  ['ga', 'مصاريف عمومية وإدارية'], ['marketing', 'مصاريف البيع والتسويق'],
+  ['direct_labor', 'أجور مباشرة'], ['indirect_materials', 'مواد غير مباشرة'],
+  ['indirect_labor', 'أجور غير مباشرة'], ['other_mfg', 'مصاريف صناعية أخرى'],
+  ['other_income', 'إيرادات أخرى'], ['other_loss', 'خسائر أخرى'], ['excluded', 'مستبعد من القائمة'],
+];
 const CUSTOMER_TYPE_LABELS: Record<string, string> = {
   trader: 'تاجر', showroom: 'معرض', company: 'شركة', employee: 'موظف', establishment: 'مؤسسة',
   plumber: 'سباك', other: 'أخرى',
@@ -535,12 +541,39 @@ const IncomeSheet: React.FC = () => {
     }, false),
   })) : null), [multi]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [moving, setMoving] = useState<{ id: number; label: string; role?: string } | null>(null);
+  const [movingSave, setMovingSave] = useState(false);
+  const saveMove = async () => {
+    if (!moving?.role) return;
+    setMovingSave(true);
+    try {
+      const p: any = {};
+      if (branchId) p.branch_id = branchId;
+      await api.put('/api/v1/reports/income-sheet/settings/account-role', { account_id: moving.id, role: moving.role }, { params: p });
+      message.success('تم نقل البند');
+      setMoving(null);
+      load();
+    } catch (e: any) {
+      message.error(e?.response?.data?.detail?.message || 'تعذّر الحفظ');
+    } finally {
+      setMovingSave(false);
+    }
+  };
+
   const statement = data && (
     <Spin spinning={loading}>
       <StatementView rows={statementRows} compare={compareRows} columns={multiColumns}
         label={range ? `${range[0].format('D-M-YYYY')} — ${range[1].format('D-M-YYYY')}` : ''}
         compareLabel={compareLabel}
-        salesTotal={Number(data.sales.total)} compareSalesTotal={cmpData ? Number(cmpData.sales.total) : 0} />
+        salesTotal={Number(data.sales.total)} compareSalesTotal={cmpData ? Number(cmpData.sales.total) : 0}
+        onMoveAccount={canEdit ? (id, label) => setMoving({ id, label }) : undefined} />
+      <Modal open={!!moving} title={moving ? `نقل «${moving.label}» إلى فئة` : ''} okText="حفظ" cancelText="إلغاء"
+        onCancel={() => setMoving(null)} onOk={saveMove} confirmLoading={movingSave} okButtonProps={{ disabled: !moving?.role }}
+        destroyOnClose>
+        <Select style={{ width: '100%' }} placeholder="الفئة" value={moving?.role}
+          options={MOVE_ROLES.map(([value, label]) => ({ value, label }))}
+          onChange={(v) => setMoving((m) => (m ? { ...m, role: v } : m))} />
+      </Modal>
     </Spin>
   );
 

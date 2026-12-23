@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
@@ -165,6 +166,34 @@ def put_settings(
     out = svc.save_config(db, branch, allowed, actor_user_id=current.id)
     db.commit()
     return {"config": out}
+
+
+@router.put("/settings/account-role")
+def put_account_role(
+    payload: dict = Body(...),
+    branch_id: int | None = Query(default=None),
+    current: CurrentUser = Depends(require_capability(CAP_ACCOUNTING_CHART_WRITE)),
+    db: Session = Depends(get_db),
+) -> dict:
+    from src.models.ledger import Account
+
+    branch = _branch(current, branch_id)
+    _office(current, branch)
+    role = payload.get("role")
+    if role not in svc.ROLES or role == "unclassified":
+        raise _bad("اختر فئة صحيحة.")
+    try:
+        account_id = int(payload.get("account_id"))
+    except (TypeError, ValueError):
+        raise _bad("الحساب غير محدد.") from None
+    if db.get(Account, account_id) is None:
+        raise _bad("الحساب غير موجود.")
+    own = svc._row(db, branch)
+    config = copy.deepcopy((own.config if own else None) or {})
+    config.setdefault("accounts", {}).setdefault("roles", {})[str(account_id)] = role
+    svc.save_config(db, branch, config, actor_user_id=current.id)
+    db.commit()
+    return {"account_id": account_id, "role": role}
 
 
 def _num(value) -> str | None:
