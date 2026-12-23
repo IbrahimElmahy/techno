@@ -95,13 +95,11 @@ def _sales_union(include_bonus: bool | str):
         * (100 - func.coalesce(rl.discount_pct, 0)) / 100)
     from src.models.loyalty import ProductPointValue
 
-    orig_points = (select(func.max(SalesInvoiceLine.point_value))
-                   .where(SalesInvoiceLine.invoice_id == sr.sales_invoice_id,
-                          SalesInvoiceLine.item_id == rl.item_id)
-                   .correlate(sr, rl).scalar_subquery())
-    now_points = (select(ProductPointValue.point_value)
-                  .where(ProductPointValue.item_id == rl.item_id)
-                  .correlate(rl).scalar_subquery())
+    orig_points = (select(SalesInvoiceLine.invoice_id.label("inv"), SalesInvoiceLine.item_id.label("item"),
+                          func.max(SalesInvoiceLine.point_value).label("pv"))
+                   .group_by(SalesInvoiceLine.invoice_id, SalesInvoiceLine.item_id)
+                   .subquery("orig_pts"))
+    now_points = aliased(ProductPointValue)
     ret = (
         select(
             literal("return").label("kind"),
@@ -119,10 +117,13 @@ def _sales_union(include_bonus: bool | str):
                  else_=-rl.unit_cost * rl.quantity).label("cost"),
             cast(literal(None), Boolean).label("is_bonus"),
             sr.family.label("family"),
-            (-rl.quantity * func.coalesce(orig_points, now_points, 0)).label("points"),
+            (-rl.quantity * func.coalesce(orig_points.c.pv, now_points.point_value, 0)).label("points"),
         )
         .join(sr, sr.id == rl.return_id)
         .outerjoin(ret_cust, ret_cust.id == sr.customer_id)
+        .outerjoin(orig_points, and_(orig_points.c.inv == sr.sales_invoice_id,
+                                     orig_points.c.item == rl.item_id))
+        .outerjoin(now_points, now_points.item_id == rl.item_id)
         .where(sr.reversed_at.is_(None))
     )
     if include_bonus == "only":
