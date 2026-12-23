@@ -314,6 +314,8 @@ export default function StockSheet() {
   };
 
   const [colFilters, setColFilters] = useState<Record<string, React.Key[] | null>>({});
+  const [pager, setPager] = useState({ page: 1, size: PAGE_SIZE });
+  useEffect(() => { setPager((p) => ({ ...p, page: 1 })); }, [filter.query, locSel, catSel]);
   const narrowed = shown.filter((r: any) => (visibleColumns as any[]).every((c) => {
     const keep = colFilters[String(c.key ?? c.dataIndex)];
     return !keep?.length || !c.onFilter || keep.some((v) => c.onFilter(v, r));
@@ -363,11 +365,15 @@ export default function StockSheet() {
     const data = forOutput();
     if (!data.length) { message.info('لا توجد صفوف للطباعة'); return; }
     const visible = cols.apply(columns) as any[];
-    const printCols: PrintColumn<any>[] = visible.map((c) => ({
-      title: String(c.title ?? ''),
-      value: (r: any) => cell(c, r),
-      numeric: c.key === 'quantity' || c.key === 'actual' || c.key === 'diff',
-    }));
+    const order = new Map(data.map((r: any, i: number) => [rowKey(r), i + 1]));
+    const printCols: PrintColumn<any>[] = [
+      { title: 'م', value: (r: any) => String(order.get(rowKey(r)) ?? '') },
+      ...visible.map((c) => ({
+        title: String(c.title ?? ''),
+        value: (r: any) => cell(c, r),
+        numeric: c.key === 'quantity' || c.key === 'actual' || c.key === 'diff',
+      })),
+    ];
     const entries = await withLogs(data);
     if (!entries) {
       printReport(
@@ -540,15 +546,22 @@ export default function StockSheet() {
         size="small"
         loading={loading}
         dataSource={shown}
-        columns={(visibleColumns as any[]).map((c) => ({
-          ...c, filteredValue: colFilters[String(c.key ?? c.dataIndex)] ?? null,
-        }))}
-        onChange={(_p, f) => setColFilters(f as Record<string, React.Key[] | null>)}
+        columns={[
+          { title: 'م', key: '__no', width: 56, align: 'center' as const,
+            render: (_: any, __: any, i: number) => (pager.page - 1) * pager.size + i + 1 },
+          ...(visibleColumns as any[]).map((c) => ({
+            ...c, filteredValue: colFilters[String(c.key ?? c.dataIndex)] ?? null,
+          })),
+        ]}
+        onChange={(p, f) => {
+          setColFilters(f as Record<string, React.Key[] | null>);
+          setPager({ page: p.current || 1, size: p.pageSize || PAGE_SIZE });
+        }}
         tableLayout="fixed"
         scroll={{ x: 'max-content' }}
         locale={{ emptyText: 'لا توجد أرصدة' }}
         pagination={{
-          defaultPageSize: PAGE_SIZE, showSizeChanger: true,
+          current: pager.page, pageSize: pager.size, showSizeChanger: true,
           pageSizeOptions: PAGE_SIZE_OPTIONS,
           locale: { items_per_page: '' },
           showTotal: () => footer,
@@ -562,7 +575,11 @@ export default function StockSheet() {
           return (
             <Table.Summary fixed>
               <Table.Summary.Row style={{ background: '#fafafa', fontWeight: 'bold' }}>
-                {visibleColumns.map((c: any, i: number) => {
+                <Table.Summary.Cell key="__lead" index={0} colSpan={3}>
+                  {`المعروض: ${shown.length} سطر`}
+                </Table.Summary.Cell>
+                {visibleColumns.map((c: any, j: number) => {
+                  const i = j + 3;
                   if (c.key === 'quantity') {
                     return (
                       <Table.Summary.Cell key={c.key} index={i} align="left">
@@ -579,7 +596,7 @@ export default function StockSheet() {
                   }
                   return (
                     <Table.Summary.Cell key={c.key} index={i}>
-                      {i === 0 ? `المعروض: ${shown.length} سطر` : null}
+                      {null}
                     </Table.Summary.Cell>
                   );
                 })}
