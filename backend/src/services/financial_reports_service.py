@@ -77,6 +77,21 @@ def _label(acc: Account) -> tuple[str | None, str | None]:
     return acc.code, acc.account_type.value
 
 
+def _party_names(db: Session) -> dict[int, str]:
+    from src.models.customer import Customer, CustomerAccount
+    from src.models.supplier import Supplier, SupplierAccount
+
+    names: dict[int, str] = {}
+    for link, party, fk in ((CustomerAccount, Customer, CustomerAccount.customer_id),
+                            (SupplierAccount, Supplier, SupplierAccount.supplier_id)):
+        names.update(dict(db.execute(
+            select(link.account_id, party.name)
+            .join(party, party.id == fk)
+            .join(Account, Account.id == link.account_id)
+            .where(func.coalesce(Account.name, "") == "")).tuples().all()))
+    return names
+
+
 def _movements(
     db: Session, *, date_from: date | None, date_to: date | None,
     posted_only: bool = True, branch_id: int | None = None,
@@ -330,6 +345,7 @@ def delta(now, before) -> dict:
 def _tree_nodes(db: Session, totals: dict[int, Decimal], natures: set) -> list[dict]:
     accounts = {a.id: a for a in db.scalars(select(Account)).all()}
     nodes: dict[int, dict] = {}
+    parties = _party_names(db)
 
     type_names = {"customer_receivable": "ذمم عملاء", "supplier_payable": "ذمم موردين",
                   "opening_balance_equity": "أرصدة افتتاحية"}
@@ -339,7 +355,7 @@ def _tree_nodes(db: Session, totals: dict[int, Decimal], natures: set) -> list[d
         if n is None:
             code, name = _label(acc)
             if not acc.name:
-                name = type_names.get(acc.account_type.value, name)
+                name = parties.get(acc.id) or type_names.get(acc.account_type.value, name)
             n = {"account_id": acc.id, "code": code, "name": name, "amount": ZERO,
                  "children": [], "_kids": {}, "parent_id": acc.parent_id}
             nodes[acc.id] = n
