@@ -1,6 +1,6 @@
 {
   "name": "techno-backoffice-desktop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Techno Therm Back-Office Windows Desktop Client",
   "main": "dist-electron/main.js",
   "type": "commonjs",
@@ -51,7 +51,7 @@
   },
   "build": {
     "appId": "com.technotherm.backoffice",
-    "productName": "Techno Therm Back-Office",
+    "productName": "Techno Therm",
     "directories": {
       "output": "dist-package"
     },
@@ -60,12 +60,15 @@
       "dist-electron/**/*"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": true,
       "allowToChangeInstallationDirectory": false,
-      "createDesktopShortcut": true
+      "createDesktopShortcut": true,
+      "shortcutName": "تكنو ثيرم",
+      "createStartMenuShortcut": true
     }
   }
 }
